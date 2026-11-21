@@ -1,5 +1,5 @@
-appId: com.viralcut.desktop.v25
-productName: ViralCut AI v25
+appId: com.viralcut.desktop.v26
+productName: ViralCut AI v26
 directories:
   output: release
 asar: true
@@ -8,6 +8,8 @@ files:
   - dist/**
   - desktop/**
   - server/ass.mjs
+  - server/creative-document.mjs
+  - server/creative-render.mjs
   - server/caption-design.mjs
   - server/instance.mjs
   - server/export.mjs
@@ -47,7 +49,7 @@ extraResources:
   - from: desktop/icon.ico
     to: icon.ico
   - from: THIRD_PARTY_NOTICES.md
-    to: licenses/V25-THIRD_PARTY_NOTICES.md
+    to: licenses/V26-THIRD_PARTY_NOTICES.md
 win:
   icon: desktop/icon.ico
   artifactName: ViralCut-AI-v${version}-Portable.${ext}

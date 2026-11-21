@@ -29,6 +29,8 @@ export const effects = [
   ['vintage','style','Vintage','Nostaljik'],
   ['neon','style','Neon edges','Neon kenarlar'],
   ['glitch','style','Digital glitch','Dijital bozulma'],
+  ['edgeglow','visual','Edge glow','Kenar ışıması'],
+  ['lightflash','visual','Light flash','Işık parlaması'],
 ]
 export const transitions = [
   ['dissolve','Cross dissolve','Çapraz çözünme'],
@@ -40,6 +42,7 @@ export const transitions = [
   ['push','Push','İtme'],
   ['pixel','Pixel reveal','Piksel geçişi'],
   ['flash','Flash','Flaş'],
+  ['blur','Defocus dissolve','Bulanık çözünme'],
 ]
 export const directions = ['left','right','up','down']
 export const maxEffects = 8

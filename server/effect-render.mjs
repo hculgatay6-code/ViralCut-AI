@@ -28,6 +28,8 @@ const filtersById = {
   vintage: d => `curves=preset=cross_process,eq=saturation=${n(.5+d*.45)}`,
   neon: d => `edgedetect=low=0.04:high=0.17:mode=colormix,eq=saturation=${n(1.5+d*2.5)}`,
   glitch: d => `rgbashift=rh=${i(6+d*35)}:bv=${i(2+d*12)},pixelize=w=22:h=4:mode=min`,
+  edgeglow: d => `edgedetect=low=.025:high=.135:mode=colormix,gblur=sigma=${n(.55+d*3)},eq=contrast=1.18:saturation=1.5`,
+  lightflash: d => `eq=brightness=${n(.12+d*.46)}:saturation=${n(.8-d*.4)}`,
 }
 
 function motion(id,d,clock) {
@@ -96,6 +98,12 @@ export function transitionFilter(spec, elapsed, fps, old, fresh, output, lower) 
     return `[${old}][${lower}]blend=all_expr='st(9,min(1,2*(${easing})));A*(1-ld(9))+B*ld(9)'[${middle}];[${middle}][${fresh}]blend=all_expr='st(9,max(0,2*(${easing})-1));A*(1-ld(9))+B*ld(9)'[${output}]`
   }
   if (spec.id==='pixel') expression=`if(lte(ld(9),0),A,if(lte(mod(floor(X/${i(4+spec.amount*22)})*31+floor(Y/${i(4+spec.amount*22)})*17,97)/97,ld(9)),B,A))`
+  if (spec.id==='blur') {
+    const crossed=output+'crossed', original=output+'clear', soft=output+'soft', blurred=output+'blurred'
+    return `[${old}][${fresh}]blend=all_expr='st(9,${easing});${expression}'[${crossed}];` +
+      `[${crossed}]split[${original}][${soft}];[${soft}]gblur=sigma=12[${blurred}];` +
+      `[${original}][${blurred}]blend=all_expr='st(9,sin(PI*(${progress}))*${spec.amount});A*(1-ld(9))+B*ld(9)'[${output}]`
+  }
   if (['black','white','flash'].includes(spec.id)) {
     const white=spec.id!=='black'
     const mix=spec.id==='flash' ? `pow(1-abs(2*ld(9)-1),4)*${spec.amount}` : `(1-abs(2*ld(9)-1))*${spec.amount}`

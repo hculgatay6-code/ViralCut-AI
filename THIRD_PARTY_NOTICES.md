@@ -53,3 +53,7 @@ The application keeps the licensing of the existing Electron, Whisper, ONNX Runt
 ### v25 audio and color studio
 
 v25 uses the same FFmpeg binaries and existing licenses. Color adjustments, cubic interpolation, 3D LUTs and audio processing use built-in FFmpeg filters. The source includes no imported LUT library, bundled LUT collection, new models or npm dependencies. User-supplied cube values are stored with the project. Setup and Portable ZIP are local validation artifacts. Complete Corresponding Source for the matching linked libraries, patches and build scripts remains unverified. [FFmpeg filters](https://ffmpeg.org/ffmpeg-filters.html) · [FFmpeg license guidance](https://ffmpeg.org/legal.html)
+
+### v26 creative motion studio
+
+v26 uses the same bundled FFmpeg, Electron, fonts, Whisper and ONNX Runtime as v25. The ten built-in templates contain project data and original vector shapes. No new third-party fonts, models, music, media assets or npm dependencies are bundled. Still image decoding, mask compositing and ASS drawing use the existing local FFmpeg and libass engines. The unsigned Windows artifacts are prepared for local validation. Matching Corresponding Source, including source for linked non-system components and the relevant build materials, remains unverified. [FFmpeg license guidance](https://ffmpeg.org/legal.html) · [GPLv3 sections 1 and 6](https://www.gnu.org/licenses/gpl-3.0.html)

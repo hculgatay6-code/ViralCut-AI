@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
-const [repository, dataDirectory] = process.argv.slice(2)
+const [repository, dataDirectory, mode] = process.argv.slice(2)
 if (!repository || !dataDirectory) throw Error('Usage: node scripts/benchmark-v22.mjs REPO DATA_DIRECTORY')
 const root = resolve(repository)
 const directory = resolve(dataDirectory)
@@ -103,7 +103,9 @@ async function encode(settings, preview) {
 }
 
 try {
-  for (const [width, height, duration] of [[1920, 1080, 300], [1920, 1080, 1800], [3840, 2160, 300]]) {
+  const common = [1920, 1080, 300]
+  const scenarios = mode === '--preview-only' ? [common] : [common, [1920, 1080, 1800], [3840, 2160, 300]]
+  for (const [width, height, duration] of scenarios) {
     const source = await fixture(width, height, duration)
     const at = (duration - 20) * 30
     const stack = ['blur', 'glow', 'grain', 'vignette', 'mono'].map(id =>
@@ -120,7 +122,7 @@ try {
     await sample(name + '/cold', () => encode(settings, window))
     await sample(name + '/seek-away', () => encode(settings, { from: 240, to: 360 }))
     await sample(name + '/return', () => encode(settings, window))
-    if (height === 1080 && duration === 300) {
+    if (height === 1080 && duration === 300 && mode !== '--preview-only') {
       await sample(name + '/original-mp4', () => encode(settings))
       const begin = previews.cacheStatus ? { height: 360 } : {}
       await sample(name + '/proxy', async () => {

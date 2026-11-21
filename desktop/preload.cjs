@@ -76,6 +76,8 @@ contextBridge.exposeInMainWorld('viralCutDesktop', {
     confirmClose: () => ipcRenderer.invoke('viralcut:close-confirmed'),
     addAudio: () => ipcRenderer.invoke('viralcut:layer-audio-add'),
     addMedia: () => ipcRenderer.invoke('viralcut:media-add'),
+    addImage: language => ipcRenderer.invoke('viralcut:layer-image-add', language),
+    exportCreative: value => ipcRenderer.invoke('viralcut:creative-template-export', value),
     relink: id => ipcRenderer.invoke('viralcut:media-relink', id),
     open: () => ipcRenderer.invoke('viralcut:project-open'),
     save: state => ipcRenderer.invoke('viralcut:project-save', state),

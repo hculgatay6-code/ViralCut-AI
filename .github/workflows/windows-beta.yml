@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: ['audit/**', 'beta/**', 'feature/v22-performance-ai-studio', 'feature/v23-professional-workspace', 'feature/v24-ai-auto-editor', 'feature/v25-audio-color-studio']
+    branches: ['audit/**', 'beta/**', 'feature/v22-performance-ai-studio', 'feature/v23-professional-workspace', 'feature/v24-ai-auto-editor', 'feature/v25-audio-color-studio', 'feature/v26-creative-motion-studio']
 
 permissions:
   contents: read
@@ -62,3 +62,7 @@ jobs:
       - name: Verify v25 color and audio studio in Electron
         shell: pwsh
         run: node scripts/verify-v25-studio.mjs
+
+      - name: Verify v26 creative timeline in Electron
+        shell: pwsh
+        run: node scripts/verify-v26-creative.mjs

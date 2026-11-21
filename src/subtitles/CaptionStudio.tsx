@@ -47,7 +47,8 @@ export function CaptionStudio({ language, appearance, apply, disabled }: Props) 
     } catch { setStatus(tr ? 'Şablon kaydedilemedi.' : 'Could not save the template.') }
     finally { setSaving(false) }
   }
-  const animationNames = tr ? ['Kapalı', 'Yavaşça görün / kaybol', 'Pop-up', 'Yukarıdan giriş', 'Sıçrama'] : ['Off', 'Fade in / out', 'Pop-up', 'Drop in', 'Bounce']
+  const animationNames = tr ? ['Kapalı', 'Yavaşça görün / kaybol', 'Pop-up', 'Yukarıdan giriş', 'Sıçrama', 'Kelime yakınlaştırma']
+    : ['Off', 'Fade in / out', 'Pop-up', 'Drop in', 'Bounce', 'Word zoom']
   const highlightNames = tr ? ['Kelime vurgusu', 'Karaoke', 'Dönüşümlü konuşma rengi', 'Belirgin kelimeler'] : ['Word highlight', 'Karaoke', 'Alternating speech colors', 'Key terms']
   return <details className="caption-studio"><summary>{tr ? 'Şablonlar ve animasyonlar' : 'Templates and animations'}</summary>
     <fieldset disabled={disabled || saving} className="studio-design-controls">

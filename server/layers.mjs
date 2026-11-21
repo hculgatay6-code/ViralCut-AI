@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { animatedVideo, animationExpression } from './animation-render.mjs'
 import { effectFilters, transitionFilter, transitionMotion } from './effect-render.mjs'
 import { buildAss, validateOverlay } from './ass.mjs'
-import { encoderArgs, ExportError, inputOptions, probe, run } from './media.mjs'
+import { encoderArgs, ExportError, inputOptions, isStill, probe, run, stillDimensions } from './media.mjs'
 import { frameFilter, outputSize, validateEdit, validateProfile } from './shorts.mjs'
 import { audioEffects } from './effects.mjs'
 import { ffmpegThreads } from './resource-budget.mjs'
@@ -11,6 +11,7 @@ import { layerLimits, timelineDocument } from './timeline-document.mjs'
 import { proxyProfiles } from './proxy-cache.mjs'
 import { audioFilters, balanceFilter, colorFilters, limiterFilter, renderCube } from './studio-filters.mjs'
 import { measureLoudness } from './studio-audio.mjs'
+import { maskFilter } from './creative-render.mjs'
 
 export function validateLayeredSequence(settings, resolveMedia) {
   const { encoder, appearance, preview } = settings
@@ -44,8 +45,8 @@ export function validateLayeredSequence(settings, resolveMedia) {
       if (clip.at >= to || clip.at + clip.length <= from) return []
       if (track.kind === 'caption' || track.kind === 'text') {
         const start = clip.at / timeline.fps
-        if (settings.burn !== false) captions.push({ start, end: (clip.at + clip.length) / timeline.fps,
-          text: clip.text, animation: clip.animation, title: track.kind === 'text',
+        if (settings.burn !== false || clip.graphic) captions.push({ start, end: (clip.at + clip.length) / timeline.fps,
+          text: clip.text, animation: clip.animation, title: track.kind === 'text', graphic: clip.graphic,
           words: clip.words?.map(word => ({ ...word, start: word.start + start,
             end: Math.min((clip.at + clip.length) / timeline.fps, word.end + start) })) })
         return []
@@ -57,7 +58,7 @@ export function validateLayeredSequence(settings, resolveMedia) {
           if (!source) throw new ExportError('missingProjectMedia')
           sources.set(item.mediaId, source)
         }
-        if (track.kind === 'video' && !['mp4', 'webm'].includes(source.format)) throw new ExportError('badSource')
+        if (track.kind === 'video' ? !['mp4', 'webm'].includes(source.format) && !isStill(source.format) : isStill(source.format)) throw new ExportError('badSource')
         const clean = comparison === 'original' ? { ...item, grade: undefined, audioFilters: undefined, audioTreatment: undefined } : item
         return { ...clean, kind:track.kind, gain:track.gain, balance:track.balance, trackIndex, rangeStart:item.at, rangeEnd:item.at+item.length, ...source }
       }
@@ -121,6 +122,7 @@ export async function encodeLayeredSequence({ spans, profile, frame, encoder, ov
         signal.throwIfAborted()
         throw new ExportError('badSource')
       })
+      if (isStill(clip.format)) stillDimensions(info, clip.format)
       media.set(clip.path, info)
     }
   }
@@ -135,9 +137,10 @@ export async function encodeLayeredSequence({ spans, profile, frame, encoder, ov
       const indices = new Map()
       for (const clip of clips) {
         const info = media.get(clip.path)
-        const seek = (clip.inFrame + (clip.outgoing ? clip.length-1 : start-clip.at)) / fps
+        const still = isStill(clip.format)
+        const seek = still ? 0 : (clip.inFrame + (clip.outgoing ? clip.length-1 : start-clip.at)) / fps
         const duration = Number(info.format?.duration)
-        if (!Number.isFinite(duration) || seek >= duration || !clip.outgoing && seek + length > duration + 0.05) throw new ExportError('badRange')
+        if (!still && (!Number.isFinite(duration) || seek >= duration || !clip.outgoing && seek + length > duration + 0.05)) throw new ExportError('badRange')
         const video = clip.kind === 'video'
         const exists = info.streams?.some(stream => video
           ? stream.codec_type === 'video' && stream.width > 0 && !stream.disposition?.attached_pic
@@ -149,7 +152,8 @@ export async function encodeLayeredSequence({ spans, profile, frame, encoder, ov
         const entry = indices.get(key) ?? { index: indices.size, videos: [], audios: [] }
         if (!indices.has(key)) {
           indices.set(key, entry)
-          input.push('-threads', '1', ...inputOptions(clip.format), '-ss', seek.toFixed(9), '-t', (clip.outgoing ? 1/fps + .001 : length + 2/fps).toFixed(9), '-i', clip.path)
+          input.push('-threads', '1', ...inputOptions(clip.format), ...(still ? [] :
+            ['-ss', seek.toFixed(9), '-t', (clip.outgoing ? 1/fps + .001 : length + 2/fps).toFixed(9)]), '-i', clip.path)
         }
         const queue = video ? videos : audios
         const label = (video ? 'v' : 'a') + queue.length
@@ -172,12 +176,23 @@ export async function encodeLayeredSequence({ spans, profile, frame, encoder, ov
         const renderAt=clip.outgoing ? clip.at+clip.length-1 : start
         let stream=media.get(clip.path).streams.find(info=>info.codec_type==='video' && info.width && !info.disposition?.attached_pic)
         let normalized = label+'in'
+        if (isStill(clip.format)) {
+          normalized = label+'still'
+          filters.push(`[${label}in]trim=end_frame=1,setpts=PTS-STARTPTS,format=rgba,fps=${fps},tpad=stop_mode=clone:stop_duration=${sec}[${normalized}]`)
+        }
         if (clip.reframe) {
           const sourceStart = (clip.inFrame + renderAt - clip.at) / fps
           const crop = frameFilter({ ...clip.reframe, mode: frame?.mode ?? 'landscape' }, profile, sourceStart)
+          filters.push(`[${normalized}]setpts=PTS-STARTPTS,${crop}[${label}reframed]`)
           normalized = label+'reframed'
-          filters.push(`[${label}in]setpts=PTS-STARTPTS,${crop}[${normalized}]`)
           stream = { width, height, sample_aspect_ratio: '1:1' }
+        }
+        let matte
+        if (isStill(clip.format) && (clip.effects?.length || clip.grade && !clip.grade.bypass)) {
+          filters.push(`[${normalized}]format=rgba,split[${label}rgb][${label}alpha]`,
+            `[${label}alpha]alphaextract[${label}matte]`)
+          normalized = label+'rgb'
+          matte = label+'matte'
         }
         if (clip.effects?.length) {
           const [a,b]=String(stream.sample_aspect_ratio).split(':').map(Number)
@@ -190,6 +205,10 @@ export async function encodeLayeredSequence({ spans, profile, frame, encoder, ov
             filters.push(`[${normalized}]fps=${fps}:start_time=0,scale=${fw}:${fh},setsar=1,format=yuv420p,`+
               (fx.script?`sendcmd=f=${label}-fx.cmd,`:'')+`null[${label}base]`,...fx.filters,
               `[${fx.current}]null[${label}treated]`)
+            if (matte) {
+              filters.push(`[${matte}]scale=${fw}:${fh},format=gray[${label}fitmatte]`)
+              matte = label+'fitmatte'
+            }
           }
           entry.treated=fx.filters.length>0
         }
@@ -215,6 +234,15 @@ export async function encodeLayeredSequence({ spans, profile, frame, encoder, ov
             } else filters.push(`[${input}]${grade.join(',')}[${target}]`)
             input = target
           }
+        }
+        if (matte) {
+          filters.push(`[${input}]format=rgb24[${label}opaque]`,
+            `[${label}opaque][${matte}]alphamerge[${label}transparent]`)
+          input = label+'transparent'
+        }
+        if (clip.mask) {
+          filters.push(`[${input}]${maskFilter(clip.mask, renderAt - clip.at, fps)}[${label}masked]`)
+          input = label+'masked'
         }
         const duration=clip.outgoing ? sec : '0.15'
         let composite

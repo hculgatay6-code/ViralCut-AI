@@ -66,7 +66,8 @@ function DesignedCaption({ cue, appearance, time, video, playing }: {
     textShadow: `${(appearance.shadow ?? 1) / 10.8}cqh ${(appearance.shadow ?? 1) / 10.8}cqh 0 ${appearance.backgroundColor}`,
   } as CSSProperties
   return <><span ref={caption} className="designed-caption" style={css}>
-    {captionParts(cue, appearance, current, timed).map((part, index) => <span key={index} style={{ color: part.color }}>{part.text}</span>)}
+    {captionParts(cue, appearance, current, timed).map((part, index) => <span key={index}
+      style={{ color: part.color, ...(part.scale ? { display: 'inline-block', transform: `scale(${part.scale})` } : {}) }}>{part.text}</span>)}
   </span>{overflow && appearance.safe && <span className="caption-overflow" role="status">{document.documentElement.lang === 'tr' ? 'Altyazı güvenli alanı aşıyor.' : 'Caption extends beyond the safe area.'}</span>}</>
 }
 

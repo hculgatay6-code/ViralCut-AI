@@ -14,7 +14,7 @@ export interface Appearance {
   highlightColor: string
   backgroundColor: string
   highlight: boolean
-  motion?: 'none' | 'fade' | 'pop' | 'drop' | 'bounce'
+  motion?: 'none' | 'fade' | 'pop' | 'drop' | 'bounce' | 'wordPop'
   highlightMode?: 'word' | 'karaoke' | 'speech' | 'keywords'
   speed?: number
   outline?: number

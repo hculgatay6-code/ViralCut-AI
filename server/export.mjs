@@ -182,7 +182,8 @@ export function createExportService({ desktop = false, resolveMedia, resolveProx
     const proxies = new Map()
     for (const { clips } of job.spans) for (const clip of clips) {
       if (!originals.has(clip.path)) originals.set(clip.path, await mediaIdentity(clip))
-      if (!allowProxy || clip.kind !== 'video' || !job.previewProxy || !resolveProxy || proxies.has(clip.mediaId)) continue
+      if (!allowProxy || clip.kind !== 'video' || !['mp4', 'webm'].includes(clip.format) ||
+          !job.previewProxy || !resolveProxy || proxies.has(clip.mediaId)) continue
       const proxy = await resolveProxy(clip.mediaId, job.previewProxy, true)
       proxies.set(clip.mediaId, proxy)
     }

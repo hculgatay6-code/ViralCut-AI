@@ -1,4 +1,4 @@
-export const motions = ['none', 'fade', 'pop', 'drop', 'bounce']
+export const motions = ['none', 'fade', 'pop', 'drop', 'bounce', 'wordPop']
 export const highlights = ['word', 'karaoke', 'speech', 'keywords']
 
 export function hasReliableWords(cue) {
@@ -14,7 +14,7 @@ export function hasReliableWords(cue) {
 }
 
 export function captionMotion(cue, design, time, timed) {
-  const mode = design.highlightMode && design.highlight && !timed ? 'fade' : design.motion
+  const mode = !timed && (design.motion === 'wordPop' || design.highlightMode && design.highlight) ? 'fade' : design.motion
   const length = cue.end - cue.start
   const window = Math.min(length / 2, .42 / (design.speed ?? 1))
   const entry = Math.max(0, Math.min(1, (time - cue.start) / window))
@@ -27,13 +27,16 @@ export function captionMotion(cue, design, time, timed) {
 }
 
 export function captionParts(cue, design, time, timed) {
-  if (!design.highlight || !timed) return [{ text: cue.text }]
+  if (!timed || !design.highlight && design.motion !== 'wordPop') return [{ text: cue.text }]
   const words = cue.words ?? []
   return words.map((word, index) => {
     const active = time >= word.start && time < word.end
     const meaningful = /\d/.test(word.text) || word.text.replace(/[^\p{L}]/gu, '').length >= 7
     const mode = design.highlightMode
-    return { text: word.text, color: mode === 'karaoke' ? (time >= word.start ? design.highlightColor : undefined)
+    const length = Math.min(word.end - word.start, .24 / (design.speed ?? 1))
+    const scale = active && design.motion === 'wordPop' && time - word.start < length
+      ? 1 + .24 * Math.sin(Math.PI * (time - word.start) / length) : undefined
+    return { text: word.text, scale, color: !design.highlight ? undefined : mode === 'karaoke' ? (time >= word.start ? design.highlightColor : undefined)
       : mode === 'keywords' ? (active && meaningful ? design.highlightColor : undefined)
         : active ? (mode === 'speech' && index % 2 ? design.secondaryColor ?? design.highlightColor : design.highlightColor) : undefined }
   })

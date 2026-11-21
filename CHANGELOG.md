@@ -1,5 +1,13 @@
 # Değişiklik günlüğü
 
+## v26.0.0
+
+- Bağımsız PNG, JPEG ve statik WebP klipleri, şeffaf PNG bindirmesi ve görsel yeniden bağlama.
+- Düzenlenebilir, anahtar kareli başlıklar, dokuz şekil ve alt bantlar. Dikdörtgen ve elips maskelerde kenar yumuşatma ve konum animasyonu.
+- On yerleşik yaratıcı şablon, yerel JSON içe/dışa aktarma ve onaylanmış AI Shorts için şablon uygulama.
+- Güvenilir kelime zamanlarıyla aktif kelime yakınlaştırma, kenar parlaması, ışık parlaması ve bulanık geçiş.
+- Katmanlı önizleme ve MP4’te ortak grafik işleme zinciri. Aralık önbelleği, güncellenen grafik ve maske verilerini dikkate alır.
+
 ## v25.0.0
 
 - Klip bazlı renk araçları, Lift/Gamma/Gain, PCHIP RGB eğrileri ve projeye gömülü 3B LUT.

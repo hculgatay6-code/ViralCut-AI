@@ -96,6 +96,13 @@ try {
     await page.locator('.studio-grade summary').filter({ hasText: 'Ses Miksajı' }).click()
     await button('Filtre ekle').click()
   }
+  if (process.env.VIRALCUT_VERIFY_V26_CREATIVE === '1') {
+    const creative = page.locator('details.studio-grade').filter({ has: page.getByText('Yaratıcı Stüdyo', { exact: true }) })
+    await creative.locator('summary').click()
+    await creative.getByRole('combobox', { name: 'Yaratıcı şablon' }).selectOption('9')
+    await button('Şablonu imlece uygula', creative).click()
+    await timeline.locator('[data-kind=text] .layer-clip').nth(1).waitFor()
+  }
   await button('Projeyi kaydet').click()
   await page.getByText('Kaydedildi Timeline.viralcut', { exact: true }).waitFor()
   const saved = JSON.parse(await readFile(project, 'utf8'))
@@ -103,6 +110,9 @@ try {
   if (process.env.VIRALCUT_VERIFY_V25_STUDIO === '1') {
     assert.equal(saved.timeline.tracks.find(track => track.kind === 'video').clips[0].grade.exposure, .2)
     assert.equal(saved.timeline.tracks.find(track => track.kind === 'audio').clips[0].audioFilters[0].kind, 'eq')
+  }
+  if (process.env.VIRALCUT_VERIFY_V26_CREATIVE === '1') {
+    assert.ok(saved.timeline.tracks.some(track => track.kind === 'text' && track.clips.some(clip => clip.graphic)))
   }
   const render = performance.now()
   await button('Buradan 8 sn önizle').click()

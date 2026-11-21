@@ -13,7 +13,7 @@ export function speechCutInside(range: ClipRange, cues: Cue[]) {
 
 export function appendApprovedShorts(project: Project, source: ProjectMedia, plan: ApprovedShorts): Project | undefined {
   const existing = project.media.find(item => item.id === source.id)
-  if (source.missing || source.audioOnly || existing?.missing || !plan.items.length || plan.items.length > 10 ||
+  if (source.missing || source.audioOnly || source.image || existing?.missing || !plan.items.length || plan.items.length > 10 ||
       (!existing && project.media.length >= 100)) return
   const additions: ProjectClip[] = []
   const subtitles = new Map((existing?.cues ?? []).map(cue => [cue.start, cue]))

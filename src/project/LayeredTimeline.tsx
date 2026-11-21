@@ -14,6 +14,10 @@ import type { ClipSelection, LayerTimeline, TimelineClip, Track, TrackKind } fro
 import type { Grade } from '../../server/studio-settings.mjs'
 import { ColorStudio } from './ColorStudio'
 import { AudioMixer } from './AudioMixer'
+import { CreativeStudio } from './CreativeStudio'
+import { addCreativeTemplate } from './creative-templates'
+import { titleText } from '../../server/creative-document.mjs'
+import type { Template } from '../../server/creative-document.mjs'
 
 type Props = {
   project: Project; libraryHost?: HTMLDivElement | null; selectLayer?: (id:string)=>void; copy: Copy; tr: boolean
@@ -149,7 +153,7 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
     return () => { observer.disconnect(); node.removeEventListener('scroll', refresh); cancelAnimationFrame(frame) }
   }, [])
 
-  function commit(next: LayerTimeline | null) {
+  function commit(next: LayerTimeline | null, aspect?: Template['aspect']) {
     if (!next) {
       setNotice(t('Bu işlem kilit, çakışma veya zaman sınırı nedeniyle uygulanamadı.', 'This edit conflicts with a lock, another clip, or the timeline limits.'))
       return false
@@ -157,7 +161,8 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
     setNotice('')
     const version = next.tracks.some(row => row.clips.some(item => item.effects?.length || item.incoming)) ? 4
       : project.version < 3 && next.tracks.some(row => row.clips.some(item => item.animation)) ? 3 : project.version
-    change(current => current.timeline === timeline ? { ...current, version, timeline: next } : current)
+    change(current => current.timeline === timeline ? { ...current, version, timeline: next,
+      ...(aspect ? { frame: { mode: aspect, zoom: 1, x: 0, y: 0 } } : {}) } : current)
     return true
   }
 
@@ -171,6 +176,7 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
   }
 
   async function sourceFrames(media: ProjectMedia) {
+    if (media.image) return Infinity
     const cached = sourceLengths.current.get(media.id)
     const seconds = cached ?? await duration(media)
     sourceLengths.current.set(media.id, seconds)
@@ -184,14 +190,29 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
       return
     }
     const source = sourceMap.get(sourceId)
-    if (!source || source.missing || (source.audioOnly && destination.kind === 'video')) return
+    if (!source || source.missing || (destination.kind === 'video' ? source.audioOnly : source.image)) return
     setAdding(true); setNotice('')
     try {
-      const frames = await sourceFrames(source)
+      const frames = source.image ? 3 * fps : await sourceFrames(source)
       if (!expired.current) commit(putLayerClip(timeline, destination.id, mediaClip(source.id, destination.kind, position, 0, frames)))
     } catch {
       if (!expired.current) setNotice(copy.exportErrors.badSource)
     } finally { if (!expired.current) setAdding(false) }
+  }
+
+  async function importImage() {
+    if (adding || project.media.length >= 100) return
+    setAdding(true)
+    try {
+      const result = await window.viralCutDesktop?.projects.addImage(tr ? 'tr' : 'en')
+      const media = result?.media
+      if (media) {
+        change(value => value.media.some(entry => entry.id === media.id) || value.media.length >= 100 ? value :
+          { ...value, media: [...value.media, media] })
+        setMediaId(media.id)
+        setNotice(t('Görsel kütüphanede. Bir video katmanına sürükle veya imlece ekle.', 'Image added. Drag it onto a video track or add it at the playhead.'))
+      } else if (!result?.cancelled) setNotice(copy.exportErrors.badSource)
+    } catch { setNotice(copy.exportErrors.badSource) } finally { if (!expired.current) setAdding(false) }
   }
 
   async function importAudio() {
@@ -234,6 +255,10 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
       const offset = (clip.inFrame ?? clip.at) - (old.inFrame ?? old.at)
       clip = { ...clip, animation: sliceAnimation(old.animation, offset, clip.length) }
     }
+    if (old?.mask?.animation && clip.length >= 1) {
+      const offset = (clip.inFrame ?? clip.at) - (old.inFrame ?? old.at)
+      clip = { ...clip, mask: { ...old.mask, animation: sliceAnimation(old.mask.animation, offset, clip.length) } }
+    }
     const media = sourceMap.get(clip.mediaId ?? '')
     if (media && !media.missing && clip.inFrame !== undefined) {
       try {
@@ -255,6 +280,17 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
 
   function trackFlags(patch: Partial<Track>) {
     if (track) commit(updateTrack(timeline, track.id, value => ({ ...value, ...patch })))
+  }
+
+  function moveTrack(direction: -1 | 1) {
+    if (!track || track.locked || !['video', 'text'].includes(track.kind)) return
+    const rows = timeline.tracks.map((row, index) => ({ row, index })).filter(entry => entry.row.kind === track.kind)
+    const from = rows.findIndex(entry => entry.row.id === track.id)
+    const to = rows[from + direction]
+    if (!to || to.row.locked) return
+    const tracks = [...timeline.tracks]
+    ;[tracks[rows[from].index], tracks[to.index]] = [tracks[to.index], tracks[rows[from].index]]
+    commit({ ...timeline, tracks })
   }
 
   function dragStart(event: PointerEvent<HTMLButtonElement>, row: Track, clip: TimelineClip) {
@@ -367,6 +403,15 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
   </fieldset>
 
   const properties = <>
+  <CreativeStudio tr={tr} timeline={timeline} at={at} aspect={project.frame?.mode ?? 'landscape'}
+    selected={active ? { clip: active.clip, kind: active.track.kind, locked: active.track.locked } : undefined}
+    insert={value => {
+      const next = addCreativeTemplate(timeline, value, at)
+      if (!next || !commit(next, !total && !project.frame ? value.aspect : undefined)) return false
+      const last = next.tracks.at(-1)!
+      setTrackId(last.id); setSelection(new Set([last.clips[0].id]))
+      return true
+    }} adjust={clip => !!active && commit(putLayerClip(timeline, active.track.id, clip))} />
   {active?.track.kind === 'video' && <ColorStudio key={active.clip.id} grade={active.clip.grade} tr={tr}
     locked={active.track.locked} clipboard={gradeClipboard} apply={value => adjust('grade', value)} />}
   <AudioMixer timeline={timeline} selected={active?.track.kind === 'audio' ? active : undefined} tr={tr}
@@ -399,6 +444,10 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
         </>}
       </div>
       {track.kind === 'audio' && <Field label={t('Katman sesi %', 'Track volume %')} value={Math.round(track.gain * 100)} min={0} max={200} set={gain => trackFlags({ gain: gain / 100 })} />}
+      {['video', 'text'].includes(track.kind) && <div className="layer-tools">
+        <button type="button" disabled={track.locked} onClick={() => moveTrack(1)}>{t('Üste taşı', 'Bring layer forward')}</button>
+        <button type="button" disabled={track.locked} onClick={() => moveTrack(-1)}>{t('Alta taşı', 'Send layer backward')}</button>
+      </div>}
       <button type="button" disabled={track.locked || !!track.clips.length} onClick={() => {
         commit({ ...timeline, tracks: timeline.tracks.filter(item => track.id !== item.id) }); setTrackId('')
       }}>{t('Boş katmanı sil', 'Delete empty track')}</button>
@@ -411,7 +460,7 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
         {active.clip.text !== undefined && <label>{t('Metin', 'Text')}<textarea key={active.clip.id + active.clip.text} maxLength={500}
           defaultValue={active.clip.text} onBlur={event => {
             const value = event.currentTarget.value
-            if (value.trim()) adjust('text', value)
+            if (value.trim() && (!active.clip.graphic || titleText(value))) adjust('text', value)
             else event.currentTarget.value = active.clip.text!
           }} /></label>}
         {active.track.kind === 'video' && <div className="layer-properties-grid">
@@ -472,11 +521,12 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
     </div>
     <div className="layer-tools">
       <button type="button" disabled={adding || project.media.length >= 100} onClick={() => void importAudio()}>{t('Ses dosyası ekle', 'Import audio file')}</button>
+      <button type="button" disabled={adding || project.media.length >= 100} onClick={() => void importImage()}>{t('Görsel içe aktar', 'Import image')}</button>
       {track && (track.kind === 'caption' || track.kind === 'text' ?
         <input aria-label={t('Yeni metin', 'New text')} maxLength={500} value={text} onChange={event => setText(event.target.value)} /> :
         <select aria-label={t('Katmana eklenecek medya', 'Media to place on track')} value={mediaId} onChange={event => setMediaId(event.target.value)}>
           <option value="">{t('Medya seç', 'Choose media')}</option>
-          {project.media.filter(item => !item.missing && (track.kind === 'audio' || !item.audioOnly)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {project.media.filter(item => !item.missing && (track.kind === 'audio' ? !item.image : !item.audioOnly)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>)}
       <button type="button" disabled={!track || track.locked || adding || !(track.kind === 'caption' || track.kind === 'text' ? text.trim() : mediaId)}
         onClick={() => void addClip()}>{t('İmlece ekle', 'Add at playhead')}</button>
@@ -536,7 +586,8 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
             }}>
             {row.clips.filter(clip => selection.has(clip.id) ||
               ((clip.at + clip.length) * scale >= windowStart && clip.at * scale <= windowEnd)).map(clip => {
-              const label = clip.text ?? sourceMap.get(clip.mediaId!)?.name ?? copy.missingProjectMedia
+              const media = sourceMap.get(clip.mediaId!)
+              const label = clip.text ?? media?.name ?? copy.missingProjectMedia
               const waveform = clip.mediaId ? (wave[clip.mediaId] ?? waveforms[clip.mediaId]) : undefined
               return <button type="button" key={clip.id} aria-pressed={selection.has(clip.id)} title={label}
                 onClick={event => { if (event.detail === 0) { setTrackId(row.id); setSelection(new Set([clip.id])) } }}
@@ -544,9 +595,10 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
                   translate: dragOffset && selection.has(clip.id) ? dragOffset + 'px 0' : undefined }}
                 onPointerDown={event => dragStart(event, row, clip)} onPointerMove={dragMove} onPointerUp={dragFinish}
                 onPointerCancel={() => { drag.current = null; setDragOffset(0) }}>
-                {row.kind === 'video' && clip.mediaId && !sourceMap.get(clip.mediaId)?.missing &&
-                  <img key={clip.mediaId + ':' + clip.inFrame} className="layer-thumb" alt="" ref={thumbnail}
-                    data-source={clip.mediaId} data-time={clip.inFrame! / fps} />}
+                {row.kind === 'video' && media && !media.missing && (media.image ?
+                  <img className="layer-thumb" alt="" loading="lazy" src={'/project-media/' + media.id} /> :
+                  <img key={media.id + ':' + clip.inFrame} className="layer-thumb" alt="" ref={thumbnail}
+                    data-source={media.id} data-time={clip.inFrame! / fps} />)}
                 {row.kind === 'audio' && waveform && <Wave waveform={waveform} inFrame={clip.inFrame!} length={clip.length} fps={fps} />}
                 <span>{label}{!!clip.effects?.length && <small className="fx-badge" aria-hidden="true">FX {clip.effects.length}</small>}</span>
                 {clip.incoming && <i className="fx-transition" data-fx-transition title={clip.incoming.id}

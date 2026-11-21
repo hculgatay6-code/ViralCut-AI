@@ -80,7 +80,8 @@ export function AnimationStudio({ clip,kind,at,fps,tr,locked,seek,apply,clipboar
   const current=points.find(point=>point.frame===local)
   const focused=current && (!keys.size || keys.has(local)) ? current : points.find(point=>keys.has(point.frame)) ?? current
   const [min,max]=keyframeBounds[parameter]
-  const baseValue=(key: Parameter)=>(key==='x'||key==='y'||key==='scale'||key==='opacity' ? clip[key] : undefined) ?? defaults[key]
+  const baseValue=(key: Parameter)=>(key==='x'||key==='y'||key==='opacity' ? clip.graphic?.[key] ?? clip[key] :
+    key==='rotation' ? clip.graphic?.rotation : key==='scale' ? clip.scale : undefined) ?? defaults[key]
   const fallback=baseValue(parameter)
   const value=keyframeValue(points,local,fallback)
   const valueAtPoint = focused?.value ?? value

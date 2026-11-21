@@ -13,6 +13,7 @@ export function MediaLibrary({ project, selected, tr, open, remove }: {
   const [order, setOrder] = useState('added')
   const [scroll, setScroll] = useState(0)
   const [audio, setAudio] = useState<string>()
+  const [image, setImage] = useState<Project['media'][number]>()
   const scroller = useRef<HTMLDivElement>(null)
   const thumbnail = useLayerThumbnails(scroller, project.media)
   function resetScroll() { setScroll(0); if (scroller.current) scroller.current.scrollTop = 0 }
@@ -20,7 +21,7 @@ export function MediaLibrary({ project, selected, tr, open, remove }: {
   const rows = useMemo(() => {
     const search = query.trim().toLocaleLowerCase(tr ? 'tr' : 'en')
     const matches = project.media.filter(item => item.name.toLocaleLowerCase(tr ? 'tr' : 'en').includes(search) &&
-      (filter === 'all' || (filter === 'audio' && item.audioOnly) || (filter === 'video' && !item.audioOnly) ||
+      (filter === 'all' || (filter === 'audio' && item.audioOnly) || (filter === 'video' && !item.audioOnly && !item.image) || (filter === 'images' && item.image) ||
         (filter === 'captions' && item.cues.length) || (filter === 'missing' && item.missing)))
     if (order === 'name') matches.sort((a, b) => a.name.localeCompare(b.name, tr ? 'tr' : 'en'))
     if (order === 'size') matches.sort((a, b) => b.size - a.size)
@@ -36,6 +37,7 @@ export function MediaLibrary({ project, selected, tr, open, remove }: {
       <select aria-label={t('Medya türü', 'Media type')} value={filter} onChange={event => { resetScroll(); setFilter(event.target.value) }}>
         <option value="all">{t('Tümü', 'All')}</option><option value="video">{t('Video', 'Video')}</option>
         <option value="audio">{t('Ses', 'Audio')}</option><option value="captions">{t('Altyazılı kaynaklar', 'Sources with captions')}</option>
+        <option value="images">{t('Görseller', 'Images')}</option>
         <option value="missing">{t('Eksik', 'Missing')}</option>
       </select>
       <select aria-label={t('Medyayı sırala', 'Sort media')} value={order} onChange={event => { resetScroll(); setOrder(event.target.value) }}>
@@ -48,15 +50,17 @@ export function MediaLibrary({ project, selected, tr, open, remove }: {
       hidden={!rows.length}>
       <div style={{ height: rows.length * rowHeight, position: 'relative' }}>
         {rows.slice(start, start + 10).map((item, index) => <div className="media-row" key={item.id} style={{ top: (start + index) * rowHeight }}>
-          <button type="button" title={item.name} aria-current={item.id === selected || item.id === audio} disabled={item.missing}
+          <button type="button" title={item.name} aria-current={item.id === selected || item.id === audio || item.id === image?.id} disabled={item.missing}
             draggable={!item.missing && !!project.timeline} onClick={() => {
               setAudio(item.audioOnly ? item.id : undefined)
-              if (!item.audioOnly) open(item)
+              setImage(item.image ? item : undefined)
+              if (!item.audioOnly && !item.image) open(item)
             }} onDragStart={event => {
               event.dataTransfer.setData('application/x-viralcut-media', item.id)
               event.dataTransfer.effectAllowed = 'copy'
             }}>
-            {item.audioOnly ? <Volume2 size={15} /> : item.missing ? <Film size={15} />
+            {item.audioOnly ? <Volume2 size={15} /> : item.missing ? <Film size={15} /> : item.image ?
+              <img className="media-thumb" alt="" loading="lazy" src={'/project-media/' + item.id} />
               : <img className="media-thumb" alt="" ref={thumbnail} data-source={item.id} data-time={0.1} />}
             <span>{item.name}</span>
           </button>
@@ -68,5 +72,8 @@ export function MediaLibrary({ project, selected, tr, open, remove }: {
     </div>
     {!rows.length && <p>{t('Eşleşen medya yok.', 'No matching media.')}</p>}
     {audio && project.media.some(item => item.id === audio && !item.missing) && <audio controls preload="metadata" src={'/project-media/' + audio} />}
+    {image?.image && project.media.some(item => item.id === image.id && !item.missing) &&
+      <figure className="studio-image"><img alt={image.name} src={'/project-media/' + image.id} />
+        <figcaption>{image.image.width} × {image.image.height}</figcaption></figure>}
   </>
 }

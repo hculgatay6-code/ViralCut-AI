@@ -3,6 +3,7 @@ import { keyframeDocument, keyframeLimits } from './keyframes.mjs'
 import { validateEdit } from './shorts.mjs'
 import { validateEffects } from './effects.mjs'
 import { audioChainDocument, gradeDocument } from './studio-settings.mjs'
+import { creativeDocument, maskDocument, titleText } from './creative-document.mjs'
 
 const kinds = ['video', 'audio', 'caption', 'text']
 const frameRates = [24, 25, 30, 50, 60]
@@ -59,7 +60,10 @@ export function timelineDocument(value, hasMedia) {
             previous = word.end
             return true
           }) && words.map(word => word.text).join('') === clip.text
-        return { ...base, text: clip.text, ...(valid ? { words: words.map(({ start, end, text }) => ({ start, end, text })) } : {}) }
+        const graphic = kind === 'text' ? creativeDocument(clip.graphic) : undefined
+        requireValid(!graphic || titleText(clip.text))
+        return { ...base, text: clip.text, ...(graphic ? { graphic } : {}),
+          ...(valid ? { words: words.map(({ start, end, text }) => ({ start, end, text })) } : {}) }
       }
       requireValid(typeof clip.mediaId === 'string' && hasMedia(clip.mediaId, kind) &&
         Number.isSafeInteger(clip.inFrame) && clip.inFrame >= 0 && clip.inFrame + clip.length <= max)
@@ -82,9 +86,12 @@ export function timelineDocument(value, hasMedia) {
       requireValid(between(clip.x, 0, 1) && between(clip.y, 0, 1) &&
         between(clip.scale, 0.1, 2) && between(clip.opacity, 0, 1))
       const grade = gradeDocument(clip.grade)
+      const mask = maskDocument(clip.mask, clip.length)
+      for (const points of Object.values(mask?.animation ?? {})) keyframes += points.length
+      requireValid(keyframes <= keyframeLimits.project)
       lutSamples += grade?.lut?.data.length ?? 0
       requireValid(lutSamples <= 430000)
-      return { ...source, ...(grade ? { grade } : {}), ...(reframe ? { reframe } : {}), x: clip.x, y: clip.y, scale: clip.scale, opacity: clip.opacity }
+      return { ...source, ...(grade ? { grade } : {}), ...(mask ? { mask } : {}), ...(reframe ? { reframe } : {}), x: clip.x, y: clip.y, scale: clip.scale, opacity: clip.opacity }
     }).sort((a, b) => a.at - b.at)
     requireValid(clips.every((clip, i) => !i || clips[i - 1].at + clips[i - 1].length <= clip.at))
     requireValid(clips.every((clip, i) => !clip.incoming || (i > 0 && clips[i-1].at + clips[i-1].length === clip.at)))

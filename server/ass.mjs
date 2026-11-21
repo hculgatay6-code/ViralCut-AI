@@ -1,6 +1,7 @@
 import { ExportError } from './media.mjs'
 import { keyframeValue } from './keyframes.mjs'
 import { captionMotion, captionParts, captionY, hasReliableWords, highlights, motions } from './caption-design.mjs'
+import { graphicMarkup } from './creative-render.mjs'
 
 const fonts = { arial: 'Arial', segoe: 'Segoe UI', verdana: 'Verdana' }
 const positions = { top: 8, middle: 5, bottom: 2 }
@@ -74,10 +75,17 @@ export function buildAss({ cues, appearance }, start, end, frame, visibleFrom = 
     function event(until, text) {
       const stop = Math.min(last, until)
       if (stop <= cursor) return
-      events.push('Dialogue: 0,' + timestamp(cursor) + ',' + timestamp(stop) + ',Caption,,0,0,0,,' + text)
+      const style = cue.graphic?.kind === 'title' && cue.graphic.boxed ? 'GraphicBox' : cue.graphic ? 'Graphic' : 'Caption'
+      for (const line of Array.isArray(text) ? text : [text]) {
+        events.push('Dialogue: 0,' + timestamp(cursor) + ',' + timestamp(stop) + ',' + style + ',,0,0,0,,' + line)
+      }
       cursor = stop
     }
     const animation = animated?.channels.get(cue)
+    if (cue.graphic && !animation) {
+      event(last, graphicMarkup(cue.graphic, cue.text, undefined, 0, width, assText))
+      continue
+    }
     if (animation) {
       const fps = animated.fps
       const first = Math.round(Math.max(cue.start, visibleFrom) * fps)
@@ -91,6 +99,12 @@ export function buildAss({ cues, appearance }, start, end, frame, visibleFrom = 
       const glyphs = [...new Intl.Segmenter().segment(cue.text)].map(item => item.segment)
       let previous
       for (let frame = first; frame < final; frame++) {
+        if (cue.graphic) {
+          const next = graphicMarkup(cue.graphic, cue.text, animation, frame - origin, width, assText)
+          if (previous !== undefined && next.join('\n') !== previous.join('\n')) event(tick(frame), previous)
+          previous = next
+          continue
+        }
         const sample = (key, fallback) => keyframeValue(animation[key], frame - origin, fallback)
         const x = Math.round(width * sample('x', .5)), y = Math.round(1080 * sample('y', baseY))
         const scale = Math.round(sample('scale', 1) * 10000) / 100
@@ -113,9 +127,16 @@ export function buildAss({ cues, appearance }, start, end, frame, visibleFrom = 
         const tick = Math.round((time - start) * 100)
         if (tick > first && tick < last) edges.add(tick)
       }
-      if (timed && appearance.highlight) for (const word of cue.words) { edge(word.start); edge(word.end) }
+      if (timed && (appearance.highlight || appearance.motion === 'wordPop')) for (const word of cue.words) {
+        edge(word.start); edge(word.end)
+        if (appearance.motion === 'wordPop') {
+          const duration = Math.min(word.end - word.start, .24 / (appearance.speed ?? 1))
+          for (let step = .033; step < duration; step += .033) edge(word.start + step)
+          edge(word.start + duration)
+        }
+      }
       const { window } = captionMotion(cue, appearance, cue.start, timed)
-      const fade = appearance.motion === 'fade' || (appearance.highlightMode && appearance.highlight && !timed)
+      const fade = appearance.motion === 'fade' || (!timed && (appearance.motion === 'wordPop' || appearance.highlightMode && appearance.highlight))
       if (fade || (appearance.motion && appearance.motion !== 'none')) {
         for (let dt = 0; dt < window; dt += .03) { edge(cue.start + dt); if (fade) edge(cue.end - dt) }
         edge(cue.start + window)
@@ -128,9 +149,12 @@ export function buildAss({ cues, appearance }, start, end, frame, visibleFrom = 
         const alpha = Math.round((1 - state.opacity) * 255).toString(16).padStart(2, '0')
         const scale = (100 * state.scale).toFixed(2)
         const tags = `{\\an5\\pos(${width / 2},${Math.round(baseY + state.offset)})\\fscx${scale}\\fscy${scale}\\alpha&H${alpha}&}`
-        const parts = captionParts(cue, appearance, time, timed).map(part => part.color
-          ? '{\\1c&H' + assColor(part.color) + '&}' + assText(part.text) + '{\\1c&H' + primary + '&}'
-          : assText(part.text))
+        const parts = captionParts(cue, appearance, time, timed).map(part => {
+          if (!part.color && !part.scale) return assText(part.text)
+          const size = (Number(scale) * (part.scale ?? 1)).toFixed(2)
+          return `{\\1c&H${part.color ? assColor(part.color) : primary}&\\fscx${size}\\fscy${size}}` + assText(part.text) +
+            `{\\1c&H${primary}&\\fscx${scale}\\fscy${scale}}`
+        })
         event(until, tags + parts.join(''))
       }
       continue
@@ -159,6 +183,8 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Caption,${fonts[appearance.font]},${appearance.size},&H00${primary},&H00${accent},&H00${border === 3 ? background : outlineColor},&H00${background},${bold},0,0,0,100,100,0,0,${border},${appearance.outline ?? outline},${appearance.shadow ?? 1},${positions[appearance.position]},${margin},${margin},68,1
+Style: Graphic,Arial,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,24,24,24,1
+Style: GraphicBox,Arial,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,3,0,0,5,24,24,24,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

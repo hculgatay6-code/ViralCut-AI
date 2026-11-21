@@ -4,10 +4,11 @@ import type { Appearance, Cue } from '../subtitles/model'
 import type { StudioEffects, StudioTransition } from '../editor/effects'
 
 import type { LayerTimeline } from './layer-model'
+import type { Template } from '../../server/creative-document.mjs'
 
 export interface Profile { resolution: 720 | 1080; fps: 24 | 25 | 30 | 50 | 60; quality: 'quality' | 'balanced' | 'small'; bitrate: number }
 export const defaultProfile: Profile = { resolution: 1080, fps: 30, quality: 'balanced', bitrate: 0 }
-export interface ProjectMedia { id: string; name: string; size: number; missing: boolean; audioOnly?: boolean; cues: Cue[] }
+export interface ProjectMedia { id: string; name: string; size: number; missing: boolean; audioOnly?: boolean; image?: { width?: number; height?: number }; cues: Cue[] }
 export interface ProjectClip extends ClipRange { id: string; mediaId: string; muteAudio?: boolean; effects?: StudioEffects; transition?: StudioTransition }
 export interface Project {
   version: 1 | 2 | 3 | 4
@@ -30,6 +31,8 @@ export interface ProjectBridge {
   confirmClose(): Promise<void>
   addAudio(): Promise<{ media?: ProjectMedia; cancelled?: boolean; error?: string }>
   addMedia(): Promise<{ media?: ProjectMedia[]; rejected?: number; cancelled?: boolean; error?: string }>
+  addImage(language: 'tr' | 'en'): Promise<{ media?: ProjectMedia; cancelled?: boolean; error?: string }>
+  exportCreative(value: Template): Promise<{ saved?: boolean; cancelled?: boolean; error?: string }>
   relink(id: string): Promise<{ media?: ProjectMedia; cancelled?: boolean; error?: string }>
   open(): Promise<{ project?: Project; cancelled?: boolean; error?: string }>
   save(project: Project): Promise<{ filename?: string; cancelled?: boolean; error?: string }>

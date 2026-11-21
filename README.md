@@ -4,13 +4,21 @@
 
 # ViralCut AI Desktop
 
-**v25.0.0 Professional Audio & Color Grading Studio · Windows x64 · Türkçe / English**
+**v26.0.0 Creative Motion & Template Studio · Windows x64 · Türkçe / English**
 
 Yerel video düzenleme, otomatik altyazı ve dikey video hazırlama uygulaması.
 
 A local video editor for cutting footage, generating captions, and preparing vertical clips.
 
 [Türkçe](#türkçe) · [English](#english) · [Ekran görüntüleri / Screenshots](#ekran-görüntüleri--screenshots) · [Sürümler / Releases](https://github.com/hculgatay6-code/ViralCut-AI/releases) · [Değişiklik günlüğü / Changelog](CHANGELOG.md)
+
+## v26.0.0 · Creative Motion & Template Studio
+
+**Profesyonel Editör → Medya** bölümünden PNG, JPEG ve statik WebP içe aktar. Görseli bir video katmanına sürükle. **Yaratıcı Stüdyo** ile başlık, şekil ve maske ekle veya on özgün şablondan birini uygula. Düzenlenen grafikler güvenli bir JSON dosyası olarak kaydedilebilir. Katman önizlemesi ve MP4 aynı FFmpeg işleme zincirini kullanır.
+
+Import a still image into the **Professional Editor → Media** panel, then drag it to a video track. Use **Creative Studio** to edit titles, shapes and masks, or add an editable template. Add a template to an approved AI Shorts cut in the same timeline.
+
+[Kullanım kılavuzu](V26_KULLANIM_KILAVUZU.md) · [Test raporu](V26_TEST_RAPORU.md) · [Performans raporu](V26_PERFORMANCE_RAPORU.md)
 
 ## v25.0.0 · Professional Audio & Color Grading Studio
 

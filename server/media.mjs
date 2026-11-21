@@ -57,7 +57,11 @@ export function run(program, args, signal, onLine, { stderrLines = false, cwd } 
   })
 }
 
+const stillDemuxers = { png: 'png_pipe', jpg: 'jpeg_pipe', jpeg: 'jpeg_pipe', webp: 'webp_pipe' }
+export function isStill(format) { return Object.hasOwn(stillDemuxers, format) }
+
 export function inputOptions(format) {
+  if (isStill(format)) return ['-protocol_whitelist', 'file', '-f', stillDemuxers[format]]
   if (format === 'mp3' || format === 'wav') return ['-protocol_whitelist', 'file', '-f', format]
   const mov = format === 'mp4' || format === 'm4a'
   return ['-protocol_whitelist', 'file', '-f', mov ? 'mov' : 'matroska',
@@ -70,6 +74,15 @@ export async function probe(file, format, signal) {
     'format=duration:stream=codec_type,width,height,codec_name,avg_frame_rate,nb_frames,duration,start_time,sample_aspect_ratio,color_transfer:stream_disposition=attached_pic:stream_side_data=rotation',
     '-of', 'json', '-i', file,
   ], AbortSignal.any([signal, AbortSignal.timeout(45000)])))
+}
+
+export function stillDimensions(info, format) {
+  const expected = format === 'jpg' || format === 'jpeg' ? 'mjpeg' : format
+  const streams = info.streams ?? []
+  const { width, height, codec_name } = streams[0] ?? {}
+  if (streams.length !== 1 || codec_name !== expected || !Number.isInteger(width) || !Number.isInteger(height) ||
+      Math.min(width, height) < 1 || Math.max(width, height) > 8192 || width * height > 24e6) throw new ExportError('badSource')
+  return { width, height }
 }
 
 function hasVideo(info) {

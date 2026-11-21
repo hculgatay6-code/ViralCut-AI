@@ -43,7 +43,8 @@ async function start() {
   })
   page = await app.firstWindow()
   page.on('pageerror', error => errors.push(error.message))
-  await page.getByText('v25.0.0', { exact: true }).waitFor()
+  const version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version
+  await page.getByText('v' + version, { exact: true }).waitFor()
 }
 async function dialogs(open, save) {
   await app.evaluate(({ dialog }, paths) => {

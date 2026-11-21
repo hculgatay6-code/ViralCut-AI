@@ -9,6 +9,7 @@ import { createExportService } from '../server/export.mjs'
 import { checkTools, mediaActivity } from '../server/media.mjs'
 import { modelVerified, whisperAvailability } from '../server/whisper.mjs'
 import { libraryDocument } from '../server/effect-document.mjs'
+import { templateBytes, templateDocument } from '../server/creative-document.mjs'
 import { createProjectStore, localPath } from './projects.mjs'
 import { batchSize } from '../server/shorts-batch.mjs'
 import { ExportError } from '../server/media.mjs'
@@ -72,7 +73,7 @@ function configureTools() {
 }
 
 async function configureModel() {
-  for (const profile of [app.getPath('userData'), join(app.getPath('appData'), 'ViralCut AI v24'), join(app.getPath('appData'), 'ViralCut AI v23'), join(app.getPath('appData'), 'ViralCut AI v22'), join(app.getPath('appData'), 'ViralCut AI v21'), previousProfile]) {
+  for (const profile of [app.getPath('userData'), join(app.getPath('appData'), 'ViralCut AI v25'), join(app.getPath('appData'), 'ViralCut AI v24'), join(app.getPath('appData'), 'ViralCut AI v23'), join(app.getPath('appData'), 'ViralCut AI v22'), join(app.getPath('appData'), 'ViralCut AI v21'), previousProfile]) {
     try {
       const settings = JSON.parse(await readFile(join(profile, 'model.json'), 'utf8'))
       if (typeof settings.path === 'string' && await modelVerified(settings.path)) {
@@ -86,6 +87,7 @@ async function configureModel() {
 
 function registerDialogs() {
   const mediaFilter = [{ name: 'Video', extensions: ['mp4', 'webm'] }]
+  const imageFilter = [{ name: 'PNG, JPEG, WebP', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
   const projectFilter = [{ name: 'ViralCut projesi', extensions: ['viralcut'] }]
   let projectDialog = false
   const safeHandle = (name, action, dialogAction = false) => ipcMain.handle('viralcut:' + name, async (event, argument) => {
@@ -269,6 +271,19 @@ function registerDialogs() {
       await rename(part, path)
     } finally { await unlink(part).catch(() => {}) }
   }
+  safeHandle('creative-template-export', async value => {
+    const content = JSON.stringify(templateDocument(value), null, 2)
+    if (Buffer.byteLength(content) > templateBytes) return { error: 'badTemplate' }
+    const result = await dialog.showSaveDialog(win, {
+      defaultPath: join(app.getPath('documents'), 'ViralCut-template.json'),
+      filters: [{ name: 'ViralCut template', extensions: ['json'] }],
+    })
+    const path = result.filePath
+    if (result.canceled || !path) return { cancelled: true }
+    if (!localPath(path) || extname(path).toLowerCase() !== '.json' || !localPath(await realpath(dirname(path)))) return { error: 'badTemplate' }
+    await writeStudioFile(path, content)
+    return { saved: true }
+  }, true)
   let templateWrites = Promise.resolve()
   safeHandle('studio-templates', async () => ({ templates: await templates() }))
   safeHandle('studio-template-save', value => {
@@ -313,6 +328,12 @@ function registerDialogs() {
     const entries = await Promise.allSettled(result.filePaths.slice(0, 100).map(path => projects.register(path)))
     return { media: entries.filter(entry => entry.status === 'fulfilled').map(entry => entry.value),
       rejected: result.filePaths.length - entries.filter(entry => entry.status === 'fulfilled').length }
+  }, true)
+  safeHandle('layer-image-add', async language => {
+    if (!['tr', 'en'].includes(language)) return { error: 'badRequest' }
+    const result = await dialog.showOpenDialog(win, { title: language === 'tr' ? 'Görsel içe aktar' : 'Import image',
+      filters: imageFilter, properties: ['openFile'] })
+    return result.canceled ? { cancelled: true } : { media: await projects.register(result.filePaths[0], true, false, true) }
   }, true)
   safeHandle('shorts-source', async language => {
     if (!['tr', 'en'].includes(language)) return { error: 'badRequest' }
@@ -417,8 +438,8 @@ function registerDialogs() {
   })
   safeHandle('media-relink', async id => {
     if (typeof id !== 'string' || !idPattern.test(id)) return { error: 'badProject' }
-    const result = await dialog.showOpenDialog(win, { title: 'Orijinal videonun yeni konumunu seç',
-      filters: mediaFilter, properties: ['openFile'] })
+    const result = await dialog.showOpenDialog(win, { title: 'Özgün medyanın yeni konumunu seç',
+      filters: [...mediaFilter, ...imageFilter, { name: 'Audio', extensions: ['wav', 'mp3', 'm4a'] }], properties: ['openFile'] })
     return result.canceled ? { cancelled: true } : { media: await projects.relink(id, result.filePaths[0]) }
   }, true)
   safeHandle('project-open', async () => {
@@ -591,7 +612,7 @@ async function startServer() {
 
 async function openEditor() {
   const profile = app.getPath('userData')
-  const previous = ['ViralCut AI v24', 'ViralCut AI v23', 'ViralCut AI v22', 'ViralCut AI v21', 'ViralCut AI v20', 'ViralCut AI v19', 'ViralCut AI Beta']
+  const previous = ['ViralCut AI v25', 'ViralCut AI v24', 'ViralCut AI v23', 'ViralCut AI v22', 'ViralCut AI v21', 'ViralCut AI v20', 'ViralCut AI v19', 'ViralCut AI Beta']
     .map(name => join(app.getPath('appData'), name, 'project-recovery-beta.viralcut'))
   previous.push(join(previousProfile, 'project-recovery-v18.viralcut'))
   ;[diagnostics, settings] = await Promise.all([createDiagnostics(profile), betaSettings(profile)])
@@ -682,9 +703,9 @@ async function shutdown() {
   await markClean?.()
 }
 
-app.setAppUserModelId('com.viralcut.desktop.v25')
+app.setAppUserModelId('com.viralcut.desktop.v26')
 if (app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
-  app.setPath('userData', join(app.getPath('appData'), 'ViralCut AI v25'))
+  app.setPath('userData', join(app.getPath('appData'), 'ViralCut AI v26'))
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
