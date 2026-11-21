@@ -1,5 +1,12 @@
 # Değişiklik günlüğü
 
+## v25.0.0
+
+- Klip bazlı renk araçları, Lift/Gamma/Gain, PCHIP RGB eğrileri ve projeye gömülü 3B LUT.
+- Aynı aralığın işlenmiş, filtreleri kapalı ve bölünmüş renk önizlemeleri. Önizleme karesinden histogram, waveform ve vectorscope.
+- Sıralanabilir ses filtreleri, bağımsız kanal dengesi, master sınırlayıcı, render sonrası LUFS/dBTP ölçümü ve altyazı tabanlı ducking.
+- Güvenilir kelime zamanlarını profesyonel zaman çizelgesine taşıma ve ayrı MP4’ler için güvenli ad şablonu.
+
 ## v24.0.0
 
 - Yerel Shorts analizinden gelen onaylı kesimleri ayrı video, ses ve altyazı katmanlarına dönüştür. Mevcut kurgunun sonuna ekleme ve tek adımda geri alma.

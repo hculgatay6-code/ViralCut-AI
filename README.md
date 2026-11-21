@@ -4,13 +4,21 @@
 
 # ViralCut AI Desktop
 
-**v24.0.0 AI Auto Editor · Windows x64 · Türkçe / English**
+**v25.0.0 Professional Audio & Color Grading Studio · Windows x64 · Türkçe / English**
 
 Yerel video düzenleme, otomatik altyazı ve dikey video hazırlama uygulaması.
 
 A local video editor for cutting footage, generating captions, and preparing vertical clips.
 
 [Türkçe](#türkçe) · [English](#english) · [Ekran görüntüleri / Screenshots](#ekran-görüntüleri--screenshots) · [Sürümler / Releases](https://github.com/hculgatay6-code/ViralCut-AI/releases) · [Değişiklik günlüğü / Changelog](CHANGELOG.md)
+
+## v25.0.0 · Professional Audio & Color Grading Studio
+
+Profesyonel Editör’de video klibi seçerek renk tekerleklerini, RGB eğrilerini ve 3B `.cube` LUT’u aç. **Stüdyo karşılaştırması** aynı aralıkta renk ve ses filtreleri kapalı veya bölünmüş renk önizlemesi oluşturur. İşlenmiş kareden histogram, waveform ve vectorscope ölçülür.
+
+Use **Audio Mixer** for independent track level, balance, mute and solo. Add and reorder clip filters, enable master loudness and true-peak measurements, or convert caption speech ranges into editable ducking keyframes. Export uses the layered FFmpeg render path.
+
+[Kullanım kılavuzu](V25_KULLANIM_KILAVUZU.md) · [Test raporu](V25_TEST_RAPORU.md) · [Performans raporu](V25_PERFORMANCE_RAPORU.md)
 
 ## v24.0.0 · AI Auto Editor
 
