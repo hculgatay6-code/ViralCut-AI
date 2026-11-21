@@ -5,14 +5,16 @@ import { sliceEffects } from '../../server/effect-document.mjs'
 import type { ClipEffect, ClipTransition } from '../../server/effect-document.mjs'
 import { joinAnimation, keyframeLimits, sliceAnimation } from '../../server/keyframes.mjs'
 import type { Animation } from '../../server/keyframes.mjs'
+import type { AudioFilter, Grade } from '../../server/studio-settings.mjs'
+import type { Cue } from '../subtitles/model'
 
 export type TrackKind = 'video' | 'audio' | 'caption' | 'text'
 export type TimelineClip = { id: string; at: number; length: number; mediaId?: string; inFrame?: number
-  reframe?: Omit<Frame, 'mode'>; audioTreatment?: StudioEffects
-  text?: string; x?: number; y?: number; scale?: number; opacity?: number; animation?: Animation; effects?: ClipEffect[]; incoming?: ClipTransition }
+  reframe?: Omit<Frame, 'mode'>; audioTreatment?: StudioEffects; grade?: Grade; audioFilters?: AudioFilter[]
+  text?: string; words?: Cue['words']; x?: number; y?: number; scale?: number; opacity?: number; animation?: Animation; effects?: ClipEffect[]; incoming?: ClipTransition }
 export type Track = { id: string; kind: TrackKind; name: string; locked: boolean; hidden: boolean
-  muted: boolean; solo: boolean; gain: number; clips: TimelineClip[] }
-export type LayerTimeline = { fps: Project['profile']['fps']; tracks: Track[] }
+  muted: boolean; solo: boolean; gain: number; balance?: number; clips: TimelineClip[] }
+export type LayerTimeline = { fps: Project['profile']['fps']; tracks: Track[]; master?: { gain: number; peak: number } }
 export type ClipSelection = { track: Track; clip: TimelineClip }[]
 
 const limit = 500
@@ -76,6 +78,7 @@ function withClips(timeline: LayerTimeline, changes: Map<string, TimelineClip[]>
         ? { ...clip,incoming:undefined } : clip) } : track
   })
   if (tracks.reduce((sum, track) => sum + track.clips.length, 0) > limit) return null
+  if (tracks.reduce((sum, track) => track.clips.reduce((total, clip) => total + (clip.grade?.lut?.data.length ?? 0), sum), 0) > 430000) return null
   let points = 0
   for (const track of tracks) for (const clip of track.clips) for (const channel of Object.values(clip.animation ?? {})) {
     if (channel.length > keyframeLimits.channel || channel.at(-1)!.frame >= clip.length) return null
@@ -166,15 +169,17 @@ export function deleteSelection(timeline: LayerTimeline, ids: ReadonlySet<string
 export function splitLayerClip(timeline: LayerTimeline, track: Track, clip: TimelineClip, at: number) {
   const length = at - clip.at
   if (length <= 0 || length >= clip.length) return null
-  const right = { ...clip, incoming:undefined, ...(clip.effects ? {effects:sliceEffects(clip.effects,length,clip.length-length)} : {}), ...(clip.animation ? { animation: sliceAnimation(clip.animation, length, clip.length - length) } : {}), id: crypto.randomUUID(), at, length: clip.length - length,
+  const { words: _words, ...part } = clip
+  const right = { ...part, incoming:undefined, ...(clip.effects ? {effects:sliceEffects(clip.effects,length,clip.length-length)} : {}), ...(clip.animation ? { animation: sliceAnimation(clip.animation, length, clip.length - length) } : {}), id: crypto.randomUUID(), at, length: clip.length - length,
     ...(clip.inFrame === undefined ? {} : { inFrame: clip.inFrame + length }) }
   return withClips(timeline, new Map([[track.id, track.clips.flatMap(item =>
-    item.id === clip.id ? [{ ...clip, length, ...(clip.effects ? {effects:sliceEffects(clip.effects,0,length)} : {}), ...(clip.animation ? { animation: sliceAnimation(clip.animation, 0, length) } : {}) }, right] : [item])]]))
+    item.id === clip.id ? [{ ...part, length, ...(clip.effects ? {effects:sliceEffects(clip.effects,0,length)} : {}), ...(clip.animation ? { animation: sliceAnimation(clip.animation, 0, length) } : {}) }, right] : [item])]]))
 }
 
 export function mergeLayerClip(timeline: LayerTimeline, track: Track, clip: TimelineClip) {
   const next = track.clips.find(item => item.at === clip.at + clip.length)
-  if (!next || clip.reframe || next.reframe || clip.audioTreatment || next.audioTreatment || next.effects?.length || clip.effects?.length || next.incoming || next.mediaId !== clip.mediaId || next.text !== clip.text || next.scale !== clip.scale ||
+  if (!next || clip.words || next.words || clip.grade || next.grade || clip.audioFilters?.length || next.audioFilters?.length ||
+      clip.reframe || next.reframe || clip.audioTreatment || next.audioTreatment || next.effects?.length || clip.effects?.length || next.incoming || next.mediaId !== clip.mediaId || next.text !== clip.text || next.scale !== clip.scale ||
       next.x !== clip.x || next.y !== clip.y || next.opacity !== clip.opacity ||
       (clip.inFrame !== undefined && next.inFrame !== clip.inFrame + clip.length)) return null
   const animation = joinAnimation(clip.animation, next.animation, clip.length)

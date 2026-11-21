@@ -6,6 +6,7 @@ import { ExportClientError, localExporter } from '../export/client'
 import type { ExportJob } from '../export/client'
 import type { ProxyResolution } from './model'
 import { frameCode, layerDuration } from './layer-model'
+import { VideoScopes } from './VideoScopes'
 
 type Operation = { controller: AbortController; id?: string }
 
@@ -18,6 +19,8 @@ export function LayerOutput({ project, playhead, seek, monitor, tr, copy }: {
   const [notice, setNotice] = useState('')
   const [failure, setFailure] = useState(false)
   const [proxy, setProxy] = useState<ProxyResolution>()
+  const [comparison, setComparison] = useState<'original' | 'split'>()
+  const [audioTrack, setAudioTrack] = useState('')
   const [seconds, setSeconds] = useState(8)
   const [loop, setLoop] = useState(false)
   const [elapsed, setElapsed] = useState(0)
@@ -25,6 +28,8 @@ export function LayerOutput({ project, playhead, seek, monitor, tr, copy }: {
   const lastFrame = useRef<number | null>(null)
   const total = layerDuration(project.timeline!)
   const fps = project.timeline!.fps
+  const meters = project.timeline!.tracks.filter(track => track.kind === 'audio' && !track.hidden)
+  const monitored = meters.find(track => track.id === audioTrack)
 
   function release() {
     const current = job.current
@@ -38,7 +43,7 @@ export function LayerOutput({ project, playhead, seek, monitor, tr, copy }: {
     setState(undefined)
     setNotice('')
     return () => { void release() }
-  }, [project.timeline, project.media, project.profile, project.appearance, project.encoder, project.frame, project.burn, proxy, seconds])
+  }, [project.timeline, project.media, project.profile, project.appearance, project.encoder, project.frame, project.burn, proxy, seconds, comparison, audioTrack])
 
   useEffect(() => {
     const player = video.current
@@ -69,7 +74,7 @@ export function LayerOutput({ project, playhead, seek, monitor, tr, copy }: {
     try {
       await prior
       signal.throwIfAborted()
-      active.id = (await localExporter.createLayers(project, range && { ...range, proxy })).id
+      active.id = (await localExporter.createLayers(project, range && { ...range, proxy, comparison, audioTrack: monitored?.id })).id
       while (!signal.aborted) {
         const status = await localExporter.status(active.id, signal)
         signal.throwIfAborted()
@@ -137,6 +142,7 @@ export function LayerOutput({ project, playhead, seek, monitor, tr, copy }: {
         seek(frame)
       }}
       onError={() => { void release(); setState(undefined); setFailure(true); setNotice(copy.exportErrors.jobMissing) }} />
+    <VideoScopes video={video} frame={playhead} fps={fps} tr={tr} proxy={!!status?.proxyCount} />
   </div>
 
   return <div className="layer-output">
@@ -147,10 +153,21 @@ export function LayerOutput({ project, playhead, seek, monitor, tr, copy }: {
         onChange={event => setSeconds(Number(event.target.value))}>
         {[2, 4, 8].map(value => <option value={value} key={value}>{value} {tr ? 'sn' : 's'}</option>)}
       </select></label>
+      {meters.length > 0 && <label>{tr ? 'Önizleme ses kanalı' : 'Preview audio track'} <select value={monitored?.id ?? ''}
+        disabled={!canStart} onChange={event => setAudioTrack(event.target.value)}>
+        <option value="">{tr ? 'Tüm miks' : 'Full mix'}</option>
+        {meters.map(track => <option key={track.id} value={track.id}>{track.name}</option>)}
+      </select></label>}
       <label>{tr ? 'Önizleme kaynağı' : 'Preview media'} <select value={proxy ?? 0} disabled={!canStart}
         onChange={event => setProxy(Number(event.target.value) as ProxyResolution || undefined)}>
         <option value={0}>{tr ? 'Özgün medya' : 'Original media'}</option>
         {[360, 540, 720].map(value => <option value={value} key={value}>Proxy {value}p</option>)}
+      </select></label>
+      <label>{tr ? 'Stüdyo karşılaştırması' : 'Studio comparison'} <select value={comparison ?? 'processed'}
+        disabled={!canStart} onChange={event => setComparison(event.target.value === 'processed' ? undefined : event.target.value as 'original' | 'split')}>
+        <option value="processed">{tr ? 'İşlenmiş' : 'Processed'}</option>
+        <option value="original">{tr ? 'Renk ve ses filtreleri kapalı' : 'Color and audio filters bypassed'}</option>
+        <option value="split">{tr ? 'Bölünmüş renk önizlemesi' : 'Split color preview'}</option>
       </select></label>
       <button type="button" className="primary" disabled={!canStart} onClick={() => void start(false)}>{tr ? 'Katmanları MP4 hazırla' : 'Render layers to MP4'}</button>
       {state?.phase === 'ready' && <button type="button" className="primary" onClick={() => void save()}>{copy.saveSequence}</button>}
@@ -160,6 +177,9 @@ export function LayerOutput({ project, playhead, seek, monitor, tr, copy }: {
         <progress max={100} value={percent} /> {Math.floor(percent)}% · {elapsed.toFixed(1)} s
         {eta !== undefined && <span> · {tr ? 'Tahmini kalan' : 'Estimated remaining'} {eta} s</span>}</label>}
       {status?.verification && <span>{copy.verifiedOutput} · {status.verification.width}×{status.verification.height} · {status.encoder}</span>}
+      {status?.loudness && <span>{state?.phase === 'preview' && monitored ? monitored.name : 'Master'} · {status.loudness.integrated ?? '—'} LUFS · {status.loudness.peak ?? '—'} dBTP</span>}
+      {status?.loudness?.peak !== undefined && status.loudness.peak !== null && status.loudness.peak >= 0 &&
+        <span role="alert">{tr ? 'Ölçülen seste clipping riski var.' : 'Measured audio has a clipping risk.'}</span>}
       {state?.phase === 'preview' && status?.cacheHit && <span role="status">{tr ? 'Önbellekten' : 'From cache'}</span>}
       {state?.phase === 'preview' && proxy && <span>{status?.proxyCount
         ? (tr ? 'Proxy kaynakları ' : 'Proxy sources ') + status.proxyCount

@@ -86,7 +86,19 @@ export function readShortsAnalysis(settings) {
 
 export function batchSize(request) {
   return Array.isArray(request?.items) && request.items.length >= 1 && request.items.length <= (request.creator ? 15 : 10) &&
-    [720, 1080].includes(request.resolution) && ['auto', 'cpu'].includes(request.encoder)
+    [720, 1080].includes(request.resolution) && ['auto', 'cpu'].includes(request.encoder) &&
+    (request.namePattern === undefined || !request.creator && validNamePattern(request.namePattern))
+}
+
+function validNamePattern(pattern) {
+  return typeof pattern === 'string' && pattern.length <= 60 && pattern.trim() === pattern &&
+    /^[\p{L}\p{N}_-][\p{L}\p{N}_ -]*$/u.test(pattern.replaceAll('{index}', '01').replaceAll('{ratio}', '9x16'))
+}
+
+export function batchFilename(pattern, index, mode, token, platform) {
+  if (platform || !validNamePattern(pattern)) return (platform ? platform + '-' : 'ViralCut-Short-') + token + '.mp4'
+  const ratio = { vertical: '9x16', square: '1x1', landscape: '16x9' }[mode] ?? 'video'
+  return pattern.replaceAll('{index}', String(index + 1).padStart(2, '0')).replaceAll('{ratio}', ratio) + '-' + token + '.mp4'
 }
 
 export function validateBatchItem(item, request) {
@@ -108,10 +120,10 @@ export function validateBatchItem(item, request) {
     profile: validateProfile({ resolution: request.resolution, fps: platform?.fps ?? 30, quality: 'balanced', bitrate: platform?.bitrate ?? 0 }) }
 }
 
-async function publish(output, directory, signal, platform) {
+async function publish(output, directory, signal, platform, pattern, index, mode) {
   const token = randomUUID()
   const temp = join(directory, '.viralcut-' + token + '.tmp')
-  const filename = (platform ? platform + '-' : 'ViralCut-Short-') + token.slice(0, 8) + '.mp4'
+  const filename = batchFilename(pattern, index, mode, token.slice(0, 8), platform)
   try {
     await pipeline(createReadStream(output), createWriteStream(temp, { flags: 'wx' }), { signal })
     signal.throwIfAborted()
@@ -170,7 +182,7 @@ export function startShortsBatch(request, source, destination, removeWorkDir, pr
           }
         }
         if (settings.platform) item.platform = raw.platform
-        item.filename = await publish(output, destination, signal, item.platform)
+        item.filename = await publish(output, destination, signal, item.platform, request.namePattern, index, settings.edit.frame.mode)
         if (settings.platform) {
           // Keep media and metadata associated by basename, including when partial batches are cancelled.
           const sidecar = join(destination, item.filename.replace(/\.mp4$/, '.json'))

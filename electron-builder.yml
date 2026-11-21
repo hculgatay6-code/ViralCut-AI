@@ -1,5 +1,5 @@
-appId: com.viralcut.desktop.v24
-productName: ViralCut AI v24
+appId: com.viralcut.desktop.v25
+productName: ViralCut AI v25
 directories:
   output: release
 asar: true
@@ -27,6 +27,8 @@ files:
   - server/shorts-quality.mjs
   - server/effects.mjs
   - server/studio-audio.mjs
+  - server/studio-settings.mjs
+  - server/studio-filters.mjs
   - server/creator.mjs
   - server/analysis-cache.mjs
   - server/resource-budget.mjs
@@ -45,14 +47,15 @@ extraResources:
   - from: desktop/icon.ico
     to: icon.ico
   - from: THIRD_PARTY_NOTICES.md
-    to: licenses/V22-THIRD_PARTY_NOTICES.md
+    to: licenses/V25-THIRD_PARTY_NOTICES.md
 win:
   icon: desktop/icon.ico
+  artifactName: ViralCut-AI-v${version}-Portable.${ext}
   requestedExecutionLevel: asInvoker
   target:
     - target: nsis
       arch: [x64]
-    - target: portable
+    - target: zip
       arch: [x64]
 nsis:
   artifactName: ViralCut-AI-v${version}-Setup.exe
@@ -63,5 +66,3 @@ nsis:
   createStartMenuShortcut: true
   runAfterFinish: true
   deleteAppDataOnUninstall: false
-portable:
-  artifactName: ViralCut-AI-v${version}-Portable.exe

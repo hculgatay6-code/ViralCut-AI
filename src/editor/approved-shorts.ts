@@ -97,7 +97,12 @@ export function approveProfessionalPlan(project: Project, source: ProjectMedia, 
         const begin = Math.max(free, at + Math.round(cue.start * fps) - from)
         const finish = Math.min(at + length, at + Math.round(cue.end * fps) - from)
         if (finish <= begin || !cue.text.trim()) continue
-        additions.push({ track: caption, clip: { id: crypto.randomUUID(), at: begin, length: finish - begin, text: cue.text } })
+        const shift = (from + begin - at) / fps
+        const seconds = (finish - begin) / fps
+        const words = cue.words?.length && cue.words.every(word => word.start >= shift - .5 / fps && word.end <= shift + seconds + .5 / fps)
+          ? cue.words.map(word => ({ ...word, start: Math.max(0, word.start - shift), end: Math.min(seconds, word.end - shift) })) : undefined
+        additions.push({ track: caption, clip: { id: crypto.randomUUID(), at: begin, length: finish - begin, text: cue.text,
+          ...(words?.every(word => word.end > word.start) ? { words } : {}) } })
         free = finish
         if (additions.length > 500) return
       }
@@ -108,7 +113,7 @@ export function approveProfessionalPlan(project: Project, source: ProjectMedia, 
   const used = new Set(additions.map(entry => entry.track.id))
   const tracks = [...(empty ? [] : base.tracks), ...[video, audio, caption].filter(track => used.has(track.id))]
   if (tracks.length > 24) return
-  const timeline = addLayerClips({ fps, tracks }, additions)
+  const timeline = addLayerClips({ ...base, tracks }, additions)
   if (!timeline) return
   const first = plan.items[0]
   return { ...project, version: 4, timeline, media: prepared.media,

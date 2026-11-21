@@ -9,6 +9,8 @@ import { audioEffects } from './effects.mjs'
 import { ffmpegThreads } from './resource-budget.mjs'
 import { layerLimits, timelineDocument } from './timeline-document.mjs'
 import { proxyProfiles } from './proxy-cache.mjs'
+import { audioFilters, balanceFilter, colorFilters, limiterFilter, renderCube } from './studio-filters.mjs'
+import { measureLoudness } from './studio-audio.mjs'
 
 export function validateLayeredSequence(settings, resolveMedia) {
   const { encoder, appearance, preview } = settings
@@ -25,17 +27,27 @@ export function validateLayeredSequence(settings, resolveMedia) {
   if (![from, to].every(Number.isSafeInteger) || from < 0 || from >= to || to > duration ||
       (preview !== undefined && to - from > timeline.fps * 8)) throw new ExportError('badRange', 400)
   if (preview?.proxy !== undefined && !proxyProfiles.includes(preview.proxy)) throw new ExportError('badEdit', 400)
+  const comparison = preview?.comparison
+  if (comparison !== undefined && !['original', 'split'].includes(comparison)) throw new ExportError('badEdit', 400)
+  const monitorAudio = preview?.audioTrack
+  if (monitorAudio !== undefined && !timeline.tracks.some(track => track.id === monitorAudio && track.kind === 'audio' && !track.hidden)) {
+    throw new ExportError('badEdit', 400)
+  }
 
   const solo = timeline.tracks.some(track => track.kind === 'audio' && !track.hidden && track.solo && !track.muted)
   const sources = new Map()
   const captions = []
   const visible = timeline.tracks.flatMap((track, trackIndex) => {
-    if (track.hidden || (track.kind === 'audio' && (track.muted || (solo && !track.solo) || !track.gain))) return []
+    if (track.hidden || (track.kind === 'audio' && (monitorAudio
+      ? track.id !== monitorAudio : track.muted || (solo && !track.solo) || !track.gain))) return []
     return track.clips.flatMap((clip, index) => {
       if (clip.at >= to || clip.at + clip.length <= from) return []
       if (track.kind === 'caption' || track.kind === 'text') {
-        if (settings.burn !== false) captions.push({ start: clip.at / timeline.fps, end: (clip.at + clip.length) / timeline.fps,
-          text: clip.text, animation: clip.animation, title: track.kind === 'text' })
+        const start = clip.at / timeline.fps
+        if (settings.burn !== false) captions.push({ start, end: (clip.at + clip.length) / timeline.fps,
+          text: clip.text, animation: clip.animation, title: track.kind === 'text',
+          words: clip.words?.map(word => ({ ...word, start: word.start + start,
+            end: Math.min((clip.at + clip.length) / timeline.fps, word.end + start) })) })
         return []
       }
       function resolve(item) {
@@ -46,7 +58,8 @@ export function validateLayeredSequence(settings, resolveMedia) {
           sources.set(item.mediaId, source)
         }
         if (track.kind === 'video' && !['mp4', 'webm'].includes(source.format)) throw new ExportError('badSource')
-        return { ...item, kind:track.kind, gain:track.gain, trackIndex, rangeStart:item.at, rangeEnd:item.at+item.length, ...source }
+        const clean = comparison === 'original' ? { ...item, grade: undefined, audioFilters: undefined, audioTreatment: undefined } : item
+        return { ...clean, kind:track.kind, gain:track.gain, balance:track.balance, trackIndex, rangeStart:item.at, rangeEnd:item.at+item.length, ...source }
       }
       const current=resolve(clip)
       const spec=clip.incoming
@@ -84,17 +97,18 @@ export function validateLayeredSequence(settings, resolveMedia) {
     return { start, end, clips }
   })
   return { kind: 'sequence', monitor: preview !== undefined, previewProxy: preview?.proxy,
-    spans, profile, frame, encoder, overlay, titles, animatedCaptions }
+    spans, profile, frame, encoder, overlay, titles, animatedCaptions, comparison, master: timeline.master, monitorAudio }
 }
 
 function dimensions(value) { return Math.max(2, Math.round(value / 2) * 2) }
 
-export async function encodeLayeredSequence({ spans, profile, frame, encoder, overlay, titles, animatedCaptions, directory, output, signal, onProgress }) {
+export async function encodeLayeredSequence({ spans, profile, frame, encoder, overlay, titles, animatedCaptions, directory, output, signal, onProgress, master, comparison, monitorAudio }) {
   const fps = profile.fps
   const [width, height] = outputSize(frame, profile)
   const total = (spans.at(-1).end - spans[0].start) / fps
   const files = spans.map((_, index) => 'part-' + index + '.mkv')
   const scratch = ['layers.filters', ...Array.from({ length: layerLimits.video }, (_, i) => 'v' + i + '-alpha.cmd'), ...Array.from({ length: layerLimits.video }, (_,i) => 'v'+i+'-fx.cmd')]
+  const lutFiles = new Map()
   const cleanup = () => Promise.all([...files, ...scratch, 'parts.txt', 'caption.ass', 'edge-caption-a.ass']
     .map(name => unlink(join(directory, name)).catch(() => {})))
   const media = new Map()
@@ -179,7 +193,29 @@ export async function encodeLayeredSequence({ spans, profile, frame, encoder, ov
           }
           entry.treated=fx.filters.length>0
         }
-        const input=entry.treated?label+'treated':normalized
+        let input=entry.treated?label+'treated':normalized
+        if (clip.grade && !clip.grade.bypass) {
+          let lut
+          if (clip.grade.lut?.amount) {
+            lut = lutFiles.get(clip.id)
+            if (!lut) {
+              lut = 'grade-' + lutFiles.size + '.cube'
+              await writeFile(join(directory, lut), renderCube(clip.grade.lut))
+              lutFiles.set(clip.id, lut)
+            }
+          }
+          const grade = colorFilters(clip.grade, lut)
+          if (grade.length) {
+            const target = label+'graded'
+            if (comparison === 'split') {
+              filters.push(`[${input}]split[${label}before][${label}after]`,
+                `[${label}before]format=yuv444p[${label}left]`,
+                `[${label}after]${grade.join(',')},format=yuv444p[${label}right]`,
+                `[${label}left][${label}right]blend=all_expr='if(lt(X,W/2),A,B)'[${target}]`)
+            } else filters.push(`[${input}]${grade.join(',')}[${target}]`)
+            input = target
+          }
+        }
         const duration=clip.outgoing ? sec : '0.15'
         let composite
         if (clip.animation) {
@@ -223,12 +259,14 @@ export async function encodeLayeredSequence({ spans, profile, frame, encoder, ov
         const gain = volume ? `asetnsamples=n=${48000 / fps}:p=0,volume='if(isnan(t),1,(${animationExpression(volume, start - clip.at, `round(t*${fps})`, 1)}))*${clip.gain}':eval=frame`
           : 'volume=' + clip.gain
         const treatment = audioEffects(clip.audioTreatment, length, { offset: (start - clip.at) / fps, fullLength: clip.length / fps })
+        const chain = [...audioFilters(clip.audioFilters), balanceFilter(clip.balance)].filter(Boolean)
         filters.push(`[${label}in]aresample=48000:first_pts=0,` +
-        `aformat=sample_fmts=fltp:channel_layouts=stereo${treatment},${gain},apad,atrim=duration=${sec}[${label}out]`)
+        `aformat=sample_fmts=fltp:channel_layouts=stereo${treatment},${[...chain, gain].join(',')},apad,atrim=duration=${sec}[${label}out]`)
       }
+      const limiter = master ? `volume=${master.gain},${limiterFilter(master.peak)}` : 'alimiter=limit=0.95:level=0:latency=1'
       filters.push(audios.length
         ? audios.map(({ label }) => `[${label}out]`).join('') +
-          `amix=inputs=${audios.length}:normalize=0,alimiter=limit=0.95:level=0:latency=1[mix]`
+          `amix=inputs=${audios.length}:normalize=0,${limiter}[mix]`
         : `anullsrc=r=48000:cl=stereo,atrim=duration=${sec}[mix]`)
       await writeFile(join(directory, 'layers.filters'), filters.join(';'))
       await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', '-xerror',
@@ -272,7 +310,11 @@ export async function encodeLayeredSequence({ spans, profile, frame, encoder, ov
     }
     await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-xerror', '-nostdin', '-threads', ffmpegThreads(2),
       ...inputOptions('mp4'), '-i', output, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'], signal)
-    return { size: file.size, encoder: gpu ? 'NVENC' : 'CPU',
+    const loudness = master || monitorAudio ? await measureLoudness(output, signal) : undefined
+    return { size: file.size, encoder: gpu ? 'NVENC' : 'CPU', loudness,
       verification: { duration, width, height, fps, audio: true, captions: !!(overlay || titles) } }
-  } finally { await cleanup() }
+  } finally {
+    await cleanup()
+    await Promise.all([...lutFiles.values()].map(name => unlink(join(directory, name)).catch(() => {})))
+  }
 }

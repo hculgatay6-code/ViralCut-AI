@@ -59,7 +59,14 @@ try {
   const started = performance.now()
   await analyze.click()
   const approve = button('Planı onayla ve zaman çizelgesine ekle', studio)
-  await approve.waitFor({ timeout: 360000 })
+  try {
+    await approve.or(studio.getByRole('alert')).first().waitFor({ timeout: 360000 })
+    assert.ok(await approve.isVisible(), await studio.getByRole('alert').allTextContents())
+  } catch (error) {
+    console.log('Analysis status', await studio.locator('[role=status], [role=alert]').allTextContents())
+    console.log('Local diagnostics', await page.evaluate(() => window.viralCutDesktop?.diagnostics()).catch(() => undefined))
+    throw error
+  }
   assert.ok(await studio.locator('.semantic-details').filter({ hasText: '/100' }).count())
   const analysisMs = Math.round(performance.now() - started)
   const rows = studio.locator('article > .auto-card-head input')
@@ -79,10 +86,24 @@ try {
   assert.equal(await video.count(), 0)
   await button('Yeniden yap', page.locator('.project-panel')).click()
   await video.first().waitFor()
+  if (process.env.VIRALCUT_VERIFY_V25_STUDIO === '1') {
+    await video.first().click()
+    await page.locator('.studio-grade summary').filter({ hasText: 'Renk Stüdyosu' }).click()
+    const exposure = page.getByRole('spinbutton', { name: 'Pozlama (EV)' })
+    await exposure.fill('0.2')
+    await exposure.press('Enter')
+    await page.locator('.layer-scroll [data-kind=audio] .layer-clip').first().click()
+    await page.locator('.studio-grade summary').filter({ hasText: 'Ses Miksajı' }).click()
+    await button('Filtre ekle').click()
+  }
   await button('Projeyi kaydet').click()
   await page.getByText('Kaydedildi Timeline.viralcut', { exact: true }).waitFor()
   const saved = JSON.parse(await readFile(project, 'utf8'))
   assert.equal(saved.version, 4)
+  if (process.env.VIRALCUT_VERIFY_V25_STUDIO === '1') {
+    assert.equal(saved.timeline.tracks.find(track => track.kind === 'video').clips[0].grade.exposure, .2)
+    assert.equal(saved.timeline.tracks.find(track => track.kind === 'audio').clips[0].audioFilters[0].kind, 'eq')
+  }
   const render = performance.now()
   await button('Buradan 8 sn önizle').click()
   await page.locator('.layer-monitor video').waitFor({ timeout: 120000 })

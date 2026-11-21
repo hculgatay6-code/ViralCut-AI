@@ -11,6 +11,9 @@ import { useLayerThumbnails } from './layer-thumbnails'
 import { addLayerClips, changeGap, deleteSelection, emptyTrack, frameCode, layerDuration, mediaClip,
   mergeLayerClip, moveSelection, putLayerClip, selectedClips, snapFrame, splitLayerClip, updateTrack } from './layer-model'
 import type { ClipSelection, LayerTimeline, TimelineClip, Track, TrackKind } from './layer-model'
+import type { Grade } from '../../server/studio-settings.mjs'
+import { ColorStudio } from './ColorStudio'
+import { AudioMixer } from './AudioMixer'
 
 type Props = {
   project: Project; libraryHost?: HTMLDivElement | null; selectLayer?: (id:string)=>void; copy: Copy; tr: boolean
@@ -78,6 +81,7 @@ function Field({ label, value, set, min, max, step = 1 }: {
 }
 
 export function LayeredTimeline({ project, copy, tr, inspector, monitor, libraryHost, selectLayer, undo, redo, history, change, waveforms = {}, stop }: Props) {
+  const gradeClipboard = useRef<Grade | null>(null)
   const timeline = project.timeline!
   const { fps } = timeline
   const t = (turkish: string, english: string) => tr ? turkish : english
@@ -224,6 +228,7 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
 
   async function trim(row: Track, clip: TimelineClip, mode: boolean) {
     const old = row.clips.find(item => item.id === clip.id)
+    if (old?.words && old.length !== clip.length) clip = { ...clip, words: undefined }
     if (old?.effects && clip.length>=1) clip={...clip,effects:sliceEffects(old.effects,(clip.inFrame??clip.at)-(old.inFrame??old.at),clip.length)}
     if (old?.animation && clip.length >= 1) {
       const offset = (clip.inFrame ?? clip.at) - (old.inFrame ?? old.at)
@@ -243,7 +248,7 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
 
   function adjust<Key extends keyof TimelineClip>(key: Key, value: TimelineClip[Key]) {
     if (!active || value === active.clip[key]) return
-    const clip = { ...active.clip, [key]: value }
+    const clip = { ...active.clip, [key]: value, ...(key === 'text' ? { words: undefined } : {}) }
     if (key === 'inFrame' || key === 'length') void trim(active.track, clip, ripple && key === 'length')
     else commit(putLayerClip(timeline, active.track.id, clip))
   }
@@ -362,6 +367,12 @@ export function LayeredTimeline({ project, copy, tr, inspector, monitor, library
   </fieldset>
 
   const properties = <>
+  {active?.track.kind === 'video' && <ColorStudio key={active.clip.id} grade={active.clip.grade} tr={tr}
+    locked={active.track.locked} clipboard={gradeClipboard} apply={value => adjust('grade', value)} />}
+  <AudioMixer timeline={timeline} selected={active?.track.kind === 'audio' ? active : undefined} tr={tr}
+    changeTrack={(id, patch) => commit(updateTrack(timeline, id, row => row.locked ? row : { ...row, ...patch }))}
+    changeClip={clip => { if (active) commit(putLayerClip(timeline, active.track.id, clip)) }}
+    changeMaster={master => commit({ ...timeline, master })} />
   {active?.track.kind === 'video' && <Suspense fallback={null}><EffectsStudio key={active.clip.id}
     clip={active.clip} fps={fps} at={at} tr={tr} locked={active.track.locked} clipboard={effectsClipboard} libraryHost={libraryHost}
     adjacent={active.track.clips.some(item=>item.at+item.length===active.clip.at)}

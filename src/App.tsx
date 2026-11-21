@@ -72,7 +72,7 @@ export function App() {
   const desktop = !!window.viralCutDesktop
   const [studioTab, setStudioTab] = useState<'media' | 'subtitles' | 'audio' | 'ai' | 'effects' | 'cover' | 'director' | 'performance' | 'copilot' | 'creator' | 'settings' | 'hub'>('media')
   const [beta, setBeta] = useState<BetaPreferences>()
-  const [version, setVersion] = useState('24.0.0')
+  const [version, setVersion] = useState('25.0.0')
   const [workspace, setWorkspace] = useState<'easy' | 'professional' | 'ai'>('easy')
   const [legacyView, setLegacyView] = useState(false)
   const [creatorIntent, setCreatorIntent] = useState<CreatorIntent>()

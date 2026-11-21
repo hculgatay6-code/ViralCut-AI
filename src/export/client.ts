@@ -25,12 +25,14 @@ export interface ExportJob {
   waiting?: boolean
   error?: ExportErrorCode
   encoder?: 'CPU' | 'NVENC'
+  loudness?: Pick<AudioReport, 'integrated' | 'peak' | 'range'>
   verification?: { duration: number; width: number; height: number; fps: number; captions: boolean; audio: boolean }
 }
 
 export type AudioReport = { integrated: number | null; peak: number | null; range: number | null; duration: number; streamDeltaMs: number | null }
 
 export type BatchRequest = { mediaId: string; language: 'tr' | 'en'; resolution: 720 | 1080; encoder: 'auto' | 'cpu';
+  namePattern?: string;
   useMusic?: boolean;
   items: (ClipRange & { frame: Frame; remove: ClipRange[]; overlay?: Overlay; effects?: StudioEffects; edgeFade?: boolean;
     mastering?: { target: number; musicLevel: number } })[] }
@@ -193,7 +195,7 @@ export const localExporter = {
   },
   upload,
   monitorUrl(id: string) { return base + '/' + id + '/monitor' },
-  createLayers(project: Project, preview?: { from: number; to: number; proxy?: import('../project/model').ProxyResolution }) {
+  createLayers(project: Project, preview?: { from: number; to: number; proxy?: import('../project/model').ProxyResolution; comparison?: 'original' | 'split'; audioTrack?: string }) {
     return request<ExportJob>('', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'sequence', timeline: project.timeline, frame: project.frame,

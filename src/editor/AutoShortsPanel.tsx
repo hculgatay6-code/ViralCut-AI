@@ -50,6 +50,7 @@ export function AutoShortsPanel({ copy, language, media, duration, appearance, f
   const [cover, setCover] = useState<number>()
   const [outputFrame, setFrame] = useState<Frame>({ ...(frame ?? defaultFrame), mode: 'vertical', track: undefined })
   const [resolution, setResolution] = useState<720 | 1080>(1080)
+  const [namePattern, setNamePattern] = useState('')
   const [encoder, setEncoder] = useState<'auto' | 'cpu'>('auto')
   const [progress, setProgress] = useState<number>()
   const [stage, setStage] = useState<'silence' | 'speech' | 'media' | 'ranking' | 'vision'>('silence')
@@ -179,6 +180,7 @@ export function AutoShortsPanel({ copy, language, media, duration, appearance, f
     if (items.some(({ item }) => !valid(item))) { setError(copy.autoInvalid); return }
     setError(''); setNotice('')
     const request: BatchRequest = { mediaId: media.id, language, resolution, encoder,
+      ...(namePattern.trim() ? { namePattern: namePattern.trim() } : {}),
       items: items.map(({ item }) => {
         const rows = cues(item)
         return { start: item.start, end: item.end, frame: framing(item), remove: pauses(item), edgeFade,
@@ -332,6 +334,8 @@ export function AutoShortsPanel({ copy, language, media, duration, appearance, f
           <label>{tr ? 'Çıktı oranı' : 'Output aspect ratio'}<select disabled={busy} value={outputFrame.mode}
             onChange={event => setFrame({ ...outputFrame, track: undefined, mode: event.target.value as Frame['mode'] })}>
             <option value="vertical">9:16</option><option value="square">1:1</option><option value="landscape">16:9</option></select></label>
+          <label>{tr ? 'MP4 adı şablonu' : 'MP4 name pattern'}<input value={namePattern} disabled={busy} maxLength={60}
+            placeholder="Short-{index}-{ratio}" onChange={event => setNamePattern(event.target.value)} /></label>
           <label>{copy.encodingMode}<select disabled={busy} value={encoder} onChange={event => setEncoder(event.target.value as typeof encoder)}>
             <option value="auto">{copy.encodingAuto}</option><option value="cpu">CPU</option></select></label>
           <label><input type="checkbox" checked={automatic} disabled={busy} onChange={event => setAutomatic(event.target.checked)} />{copy.silenceHeading}</label>

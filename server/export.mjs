@@ -153,7 +153,7 @@ export function createExportService({ desktop = false, resolveMedia, resolveProx
 
   function snapshot(job) {
     return { id: job.id, phase: job.phase, stage: job.stage, progress: job.progress, error: job.error, encoder: job.encoder,
-      verification: job.verification, cacheHit: job.cacheHit, waiting: job.waiting, proxyCount: job.proxyCount }
+      verification: job.verification, loudness: job.loudness, cacheHit: job.cacheHit, waiting: job.waiting, proxyCount: job.proxyCount }
   }
 
   async function removeRendered(key) {
@@ -172,7 +172,7 @@ export function createExportService({ desktop = false, resolveMedia, resolveProx
       await removeRendered(rendered.keys().next().value)
     }
     rendered.set(key, { directory: job.directory, output: job.output, size: job.outputSize,
-      verification: job.verification, encoder: job.encoder })
+      verification: job.verification, loudness: job.loudness, encoder: job.encoder })
     renderedBytes += job.outputSize
     return true
   }
@@ -191,8 +191,15 @@ export function createExportService({ desktop = false, resolveMedia, resolveProx
       return proxy ? { ...clip, ...proxy } : clip
     }) }))
     job.proxyCount = [...proxies.values()].filter(Boolean).length
+    const gradeByClip = new Map()
+    const keyedSpans = spans.map(span => ({ ...span, clips: span.clips.map(clip => {
+      if (!clip.grade) return clip
+      gradeByClip.set(clip.id, clip.grade)
+      return { ...clip, grade: clip.id }
+    }) }))
     const key = createHash('sha256').update(JSON.stringify([
-      spans, [...originals.values()], job.profile, job.frame, job.encoder, job.overlay, job.titles, [...job.animatedCaptions],
+      keyedSpans, [...gradeByClip], [...originals.values()], job.profile, job.frame, job.encoder, job.overlay, job.titles, [...job.animatedCaptions],
+      job.master, job.comparison, job.monitorAudio,
     ])).digest('hex')
     return { key, spans, async unchanged() {
       for (const [path, identity] of originals) {
@@ -297,6 +304,7 @@ export function createExportService({ desktop = false, resolveMedia, resolveProx
         job.outputSize = result.size
         job.encoder = result.encoder
         job.verification = result.verification
+        job.loudness = result.loudness
       }
       job.phase = 'ready'
       job.progress = 100
