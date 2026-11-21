@@ -124,7 +124,7 @@ export function ColorStudio({ grade, apply, clipboard, locked, tr }: {
           <StudioNumber label="X" value={points[selected][0]} limits={[0, 1]} onChange={value => setPoints(move(selected, [value, points[selected][1]], points))} />
           <StudioNumber label="Y" value={points[selected][1]} limits={[0, 1]} onChange={value => setPoints(move(selected, [points[selected][0], value], points))} />
         </div>
-        <button type="button" disabled={points.length >= 12} onClick={() => {
+        <div className="studio-actions"><button type="button" disabled={points.length >= 12} onClick={() => {
           const gaps = points.slice(1).map(([x], i) => ({ index: i, size: x - points[i][0] }))
           const { index, size } = gaps.reduce((largest, gap) => gap.size > largest.size ? gap : largest)
           if (size < .012) return
@@ -134,7 +134,7 @@ export function ColorStudio({ grade, apply, clipboard, locked, tr }: {
         }}>{t('Nokta ekle', 'Add point')}</button>
         <button type="button" disabled={selected === 0 || selected === points.length - 1}
           onClick={() => { setPoints(points.filter((_, i) => selected !== i)); setPoint(selected - 1) }}>{t('Noktayı sil', 'Delete point')}</button>
-        <button type="button" onClick={() => { setPoints(identity); setPoint(0) }}>{t('Eğriyi sıfırla', 'Reset curve')}</button>
+        <button type="button" onClick={() => { setPoints(identity); setPoint(0) }}>{t('Eğriyi sıfırla', 'Reset curve')}</button></div>
       </details>
       <details><summary>{t('3B LUT', '3D LUT')}</summary>
         <label>{t('Cube dosyası aç', 'Open cube file')}<input type="file" accept=".cube" onChange={async event => {

@@ -94,6 +94,11 @@ try {
     const canvas = document.querySelector('.studio-scopes canvas')
     return canvas?.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data.some(value => value !== 0)
   })
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
+    await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size.width, size.height), { width, height })
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+    assert.ok(await color.evaluate(element => element.scrollWidth <= element.clientWidth + 2), 'Color controls overflow horizontally')
+  }
   await capture('v25-color.png')
   await button('Kapat', page.locator('.layer-monitor')).click()
   await clip('audio', 1).click()
@@ -109,6 +114,7 @@ try {
   for (const [width, height] of [[1366, 768], [1920, 1080]]) {
     await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size.width, size.height), { width, height })
     await page.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+    assert.ok(await audio.evaluate(element => element.scrollWidth <= element.clientWidth + 2), 'Audio controls overflow horizontally')
   }
   await button('Projeyi kaydet').click()
   await page.getByText('Kaydedildi Mixed.viralcut', { exact: true }).waitFor()

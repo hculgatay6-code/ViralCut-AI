@@ -71,10 +71,10 @@ export function AudioMixer({ timeline, selected, changeTrack, changeClip, change
         <div className="layer-properties-grid">{Object.entries(audioControls[item.kind]).map(([key, [min, max]]) =>
           <StudioNumber key={key} label={paramsNames[key][tr ? 0 : 1]} value={item.params[key]} limits={[min, max]}
             onChange={value => patch(index, { params: { ...item.params, [key]: value } })} />)}</div>
-        {[-1, 1].map(step => <button type="button" key={step} disabled={!chain[index + step]} onClick={() => {
+        <div className="studio-actions">{[-1, 1].map(step => <button type="button" key={step} disabled={!chain[index + step]} onClick={() => {
           const next = [...chain]; [next[index], next[index + step]] = [next[index + step], next[index]]; update(next)
         }}>{step < 0 ? t('Yukarı', 'Move up') : t('Aşağı', 'Move down')}</button>)}
-        <button type="button" onClick={() => update(chain.filter((_, i) => i !== index))}>{t('Filtreyi çıkar', 'Remove filter')}</button>
+        <button type="button" onClick={() => update(chain.filter((_, i) => i !== index))}>{t('Filtreyi çıkar', 'Remove filter')}</button></div>
       </fieldset>)}
       <fieldset><legend>{t('Konuşmada müziği kıs', 'Duck music under speech')}</legend>
         <p>{t('Altyazı katmanındaki konuşma aralıkları seçili ses klibine kazanç anahtar kareleri olarak uygulanır.',

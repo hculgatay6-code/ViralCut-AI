@@ -668,6 +668,12 @@ svg { flex: none; }
 .studio-grade summary, .studio-scopes summary { cursor:pointer; font-weight:650; }
 .studio-grade fieldset { min-width:0; display:grid; gap:6px; padding:6px; margin-top:8px; }
 .studio-grade :is(input,select) { max-width:100%; min-width:0; }
+.studio-grade label { min-width:0; }
+.studio-grade label:has(input:not([type=checkbox]),select) { display:grid; gap:4px; }
+.studio-grade :is(input:not([type=checkbox]),select) { width:100%; padding:4px; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:4px; }
+.studio-grade .layer-properties-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.studio-grade button:not(.studio-wheel) { white-space:normal; overflow-wrap:anywhere; }
+.studio-grade .studio-actions { display:flex; flex-wrap:wrap; gap:4px; }
 .studio-grade .studio-wheel { position:relative; width:92px; aspect-ratio:1; padding:0; border-radius:50%; touch-action:none;
   background:radial-gradient(circle at center,#dedede,transparent 72%),conic-gradient(from 90deg,#ff544a,#1ec9eb,#82f080,#ff544a); }
 .studio-wheel span { position:absolute; width:9px; height:9px; border:2px solid white; border-radius:100%; background:#222; transform:translate(-50%,-50%); }
